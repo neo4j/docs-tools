@@ -19,6 +19,12 @@ name: Trigger docs builds
 # then both are built, as two runs from their own branches. The dev and prod branch come
 # from the branch record in docs-publish (config/branch-record.yml), which docs-publish
 # is internal to, so the caller passes DOCS_DISPATCH_TOKEN to read it.
+#
+# The HTML builds are debounced (see html-quiet-seconds): the dispatch of an environment's
+# HTML build waits for a quiet period, and a newer push to the same repository cancels the
+# wait of the older one. A build clones every branch in the playbook when it runs, so the one
+# build that is dispatched after the last push already contains the changes of all of them.
+# PDFs are built from the pushed branch, so each push still gets its own.
 
 on:
   workflow_call:
@@ -51,6 +57,10 @@ on:
         description: "Only with pdf-docsets, for a manual run: the folder of the one docset to build, or all. Blank works out the docsets from the changes of the push, and builds all of them when there is no push to compare."
         type: string
         default: ""
+      html-quiet-seconds:
+        description: "How long to wait after a push before dispatching its HTML builds, in seconds. A newer push to the same repository that arrives in that time takes over the dispatch of the same environment, so a burst of pushes (for example to 4.4 and 5.x) gives one HTML build for each environment instead of one for each push. This is a debounce. PDF builds are not delayed. 0 dispatches at once, as before."
+        type: number
+        default: 120
     secrets:
       DOCS_DISPATCH_TOKEN:
         required: true
@@ -376,8 +386,26 @@ jobs:
       fail-fast: false
       matrix:
         build: ${{ fromJson(needs.plan.outputs.builds) }}
+    # Debounce for HTML. Concurrency groups are shared by the whole repository, not by branch,
+    # so pushes to different branches land in the same group. The group is one for each
+    # environment, so an environment that only one of the pushes belongs to is not held back
+    # by the other. cancel-in-progress lets the newest push take over a wait that is still
+    # running. Every other build (PDFs, or HTML with html-quiet-seconds 0) gets a group of its
+    # own, so nothing else is ever cancelled.
+    concurrency:
+      group: ${{ (matrix.build.workflow == 'docs-generate-html.yml' && inputs.html-quiet-seconds > 0) && format('docs-html-debounce-{0}', matrix.build.publishEnv) || format('docs-trigger-{0}-{1}-{2}', github.run_id, github.run_attempt, strategy.job-index) }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
+      - name: Wait for a quiet period
+        if: ${{ matrix.build.workflow == 'docs-generate-html.yml' && inputs.html-quiet-seconds > 0 }}
+        env:
+          QUIET: ${{ inputs.html-quiet-seconds }}
+        run: |
+          echo "Waiting ${QUIET}s before dispatching the HTML build for ${{ matrix.build.publishEnv }}."
+          echo "A newer push in that time cancels this run and dispatches the build instead. A cancelled run here is expected, not a failure."
+          sleep "${QUIET}"
+
       - name: Dispatch
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
