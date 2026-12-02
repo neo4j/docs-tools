@@ -10,23 +10,26 @@
 // out. Replace each one with a plain link to its source instead, so the PDF still points the
 // reader at the video. This also covers the `video::` macro, which converts to an <iframe>
 // for YouTube and Vimeo.
+const { parse: parseHTML } = require('node-html-parser')
+// Must come from the same package identity the running engine uses
+// internally - see roles-labels-postprocessor.js's own comment on this.
 const { Postprocessor } = require('asciidoctor')
-
-const IFRAME_RX = /<iframe\b([^>]*)>[\s\S]*?<\/iframe>/gi
-const SRC_RX = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i
 
 class IframePostprocessor extends Postprocessor {
   process (document, output) {
-    return output.replace(IFRAME_RX, (match, attrs) => {
-      const src = SRC_RX.exec(attrs)
-      const url = src && (src[1] ?? src[2])
+    if (!/<iframe\b/i.test(output)) return output
+    const root = parseHTML(output)
+    root.querySelectorAll('iframe').forEach((iframe) => {
+      const url = iframe.getAttribute('src')
       // No usable src (e.g. about:blank): nothing to link to, so drop the frame.
-      if (!url || !/^https?:/i.test(url)) return ''
+      if (!url || !/^https?:/i.test(url)) return iframe.remove()
       // The query string (e.g. YouTube's ?rel=0) is player configuration, not part of the
       // address a reader should follow.
       const href = url.replace(/\?rel=0$/, '')
-      return `<p class="iframe-link"><a href="${href}">Video: ${href}</a></p>`
+      // `url` comes from an attribute, so it is already HTML-escaped as written.
+      iframe.replaceWith(`<p class="iframe-link"><a href="${href}">Video: ${href}</a></p>`)
     })
+    return root.toString()
   }
 }
 
