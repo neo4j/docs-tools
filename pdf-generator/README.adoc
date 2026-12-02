@@ -141,6 +141,13 @@ during) for the fix and the full explanation.
   derives it the same way - never runs in a static PDF) and un-nests the
   real site's own double border on the group, since both come from a
   client-side tab widget this renderer has no equivalent of;
+  `iframe-postprocessor.js` replaces every `<iframe>` (a YouTube embed, or
+  the `video::` macro) with a plain link to its source, because Chromium
+  loads the converted HTML from `file://` and the embed's script then fails
+  the whole build with `SecurityError: ... Blocked a frame with origin
+  "file://" from accessing a cross-origin frame` - and the
+  `ifndef::backend-pdf[]` guard docsets put around embeds can't be relied
+  on to keep them out (see above);
   `macros-adapter.js` and `remote-include-adapter.js` wrap the real
   `@neo4j-documentation/macros`/`remote-include` packages, fixing a
   pre-4.x-Asciidoctor.js API incompatibility in each at runtime (see their

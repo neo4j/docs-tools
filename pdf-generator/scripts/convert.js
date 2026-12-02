@@ -38,6 +38,7 @@ const ABSOLUTE_LINKS_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/
 const DOC_WRAPPER_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/doc-wrapper-postprocessor.js')
 const CYPHER_LANGUAGE_ADAPTER = path.join(__dirname, '../vendor/extensions/cypher-language-adapter.js')
 const KROKI_ADAPTER = path.join(__dirname, '../vendor/extensions/kroki-adapter.js')
+const IFRAME_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/iframe-postprocessor.js')
 const TABBED_EXAMPLE_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/tabbed-example-postprocessor.js')
 
 // Unlike the extensions above, `@djencks/asciidoctor-mathjax` isn't a
@@ -304,6 +305,7 @@ Promise.all([buildStylesheet(), readStdin()]).then(([stylesheet, adoc]) => {
     '--extension', ABSOLUTE_LINKS_POSTPROCESSOR,
     '--extension', DOC_WRAPPER_POSTPROCESSOR,
     '--extension', TABBED_EXAMPLE_POSTPROCESSOR,
+    '--extension', IFRAME_POSTPROCESSOR,
   ]
   const prefix = linkPrefix()
   if (prefix) extraArgs.push('-a', `absolute-link-prefix=${prefix}`)
