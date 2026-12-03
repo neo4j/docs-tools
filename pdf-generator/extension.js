@@ -1,5 +1,6 @@
 'use strict'
 
+const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -31,12 +32,60 @@ const DEFAULT_CONFIG_FILE = path.join(__dirname, 'antora-assembler-pdf.yml')
 // would render a PDF for each one, only to throw all but one away. A local content source is the
 // repository being built, and HEAD is the branch that is checked out, so those sources are limited
 // to HEAD, before any content is collected. Remote sources are left as they are.
+//
+// A playbook can also have a source for other versions only, for example docs-drivers on 4.4: one
+// source for 4.4, 4.3 and 4.2 with start_paths, and another for 4.1, 4.0 and 1.7 without, because
+// those older versions keep antora.yml in the root. Pointing that second source at HEAD would load
+// the checked-out branch again, from the root, where it has no antora.yml, and the build would fail.
+// So a local source that cannot select the checked-out branch is skipped, as long as another local
+// source does select it. When none does, every source is limited to HEAD as before.
 const REMOTE_URL = /^(?:[a-z][a-z0-9+.-]*:\/\/|git@)/i
+
+// The branch that is checked out in the repository that a local source points at, or undefined when
+// there is none: a detached HEAD, or a directory that is not a git repository.
+function checkedOutBranch (playbook, source) {
+  try {
+    const cwd = path.resolve(playbook.dir ?? '.', source.url ?? '.')
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    return branch && branch !== 'HEAD' ? branch : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Whether an entry of `branches` can select the version being built: HEAD itself or the current
+// branch ('.'), the checked-out branch by name, or a pattern that matches its name. A negated pattern
+// never selects. Nothing is skipped on a guess: with no branch name, or a pattern this does not read
+// (braces, groups), the entry counts as selecting.
+function selectsBranch (pattern, branch) {
+  if (pattern === 'HEAD' || pattern === '.') return true
+  if (pattern.startsWith('!')) return false
+  if (!branch || /[{}()[\]]/.test(pattern)) return true
+  const regex = pattern.replace(/[.+^$|\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*').replace(/\?/g, '[^/]')
+  return new RegExp(`^${regex}$`).test(branch)
+}
+
+function selectsCheckedOutBranch (playbook, source) {
+  const branches = [].concat(source.branches ?? [])
+  if (!branches.length) return true // the playbook default includes HEAD
+  const branch = checkedOutBranch(playbook, source)
+  return branches.some((pattern) => selectsBranch(String(pattern), branch))
+}
 
 function limitLocalSourcesToHead ({ playbook }) {
   const logger = this.getLogger?.('neo4j-pdf-generator')
-  for (const source of playbook?.content?.sources ?? []) {
-    if (REMOTE_URL.test(source.url ?? '')) continue
+  const sources = playbook?.content?.sources ?? []
+  const local = sources.filter((source) => !REMOTE_URL.test(source.url ?? ''))
+  const selecting = local.filter((source) => selectsCheckedOutBranch(playbook, source))
+  const skipped = selecting.length ? local.filter((source) => !selecting.includes(source)) : []
+  if (skipped.length) {
+    sources.splice(0, sources.length, ...sources.filter((source) => !skipped.includes(source)))
+    for (const source of skipped) {
+      logger?.info({ source: { url: source.url } }, 'Skipping a source for other versions only (branches: %s)', [].concat(source.branches ?? []).join(', '))
+    }
+  }
+  for (const source of local) {
+    if (skipped.includes(source)) continue
     const branches = [].concat(source.branches ?? [])
     if (branches.length === 1 && branches[0] === 'HEAD') continue
     source.branches = ['HEAD']

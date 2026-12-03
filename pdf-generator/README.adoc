@@ -38,6 +38,14 @@ A PDF contains a single version: the one being built. When the playbook is built
 source (the repository being built) is limited to `branches: [HEAD]`, so the other versions the
 playbook lists are not collected or rendered. Remote content sources are left as they are.
 
+A local source that lists only other versions is skipped. For example, when `4.4` is checked out, a
+source for `4.4`, `4.3` and `4.2` is kept, and a source for `4.1`, `4.0` and `1.7` is skipped. Limited
+to `HEAD`, it would load the checked-out branch a second time, from a place it was never meant for.
+A source counts as selecting the checked-out branch when its `branches` include `HEAD`, the branch by
+name, or a pattern that matches its name. A source is skipped only when another local source selects
+the branch. If none does, or the branch name cannot be read (a detached HEAD), every local source is
+limited to `HEAD`.
+
 === Repositories with several docsets
 
 By default every component in the playbook gets a PDF. A repository that holds several docsets
