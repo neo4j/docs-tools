@@ -34,7 +34,8 @@ antora publish.yml --extension @neo4j-antora/pdf-generator
 npm run verify:publish -- --extension @neo4j-antora/pdf-generator
 ----
 
-A PDF contains a single version: the one being built. When the playbook is built, every local content
+A PDF contains a single version: the one being built. Generating a PDF from more than one branch in
+a single run is not supported. When the playbook is built, every local content
 source (the repository being built) is limited to `branches: [HEAD]`, so the other versions the
 playbook lists are not collected or rendered. Remote content sources are left as they are.
 

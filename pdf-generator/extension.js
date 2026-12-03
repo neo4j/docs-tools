@@ -27,7 +27,8 @@ const DEFAULT_CONFIG_FILE = path.join(__dirname, 'antora-assembler-pdf.yml')
 // as the one argument - confirmed directly against the installed Antora,
 // including that @antora/pdf-extension's own optional second `providers`
 // parameter is never actually populated by a real Antora invocation either.
-// A PDF contains a single version: the one being built. The playbook of a docset usually lists
+// A PDF contains a single version: the one being built. Generating a PDF from more than one branch
+// in a single run is not supported. The playbook of a docset usually lists
 // its other versions as branches of the same repository (HEAD, 5.x, 4.4, ...), and building them
 // would render a PDF for each one, only to throw all but one away. A local content source is the
 // repository being built, and HEAD is the branch that is checked out, so those sources are limited
