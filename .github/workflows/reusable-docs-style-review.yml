@@ -14,7 +14,7 @@ on:
       model:
         description: "Claude model to use."
         type: string
-        default: "claude-sonnet-4-5"
+        default: "claude-sonnet-5-5"
       max-turns:
         description: "Max agent turns (runaway guard)."
         type: number
