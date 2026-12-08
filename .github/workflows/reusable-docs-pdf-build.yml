@@ -31,7 +31,7 @@ on:
         description: 'The Antora version to install (must be >=3.2.0 - @antora/pdf-extension needs the assembler it bundles from that version on)'
         required: false
         type: string
-        default: '3.2.0'
+        default: '3.2.2'
       package-script:
         description: 'The name of the script to run in package.json, same convention as reusable-docs-build.yml''s own package-script input - the docset is trusted to already have a valid script here (defaults to verify:publish, matching what a real PDF export should reflect). @neo4j-antora/pdf-generator is injected as a one-off --extension flag onto whatever that script already does, so it needs no dedicated PDF playbook or script of its own.'
         required: false
@@ -65,6 +65,16 @@ on:
         required: false
         type: string
         default: ''
+      docset-path:
+        description: 'For a repository with several docsets: the folder of the one docset to build a PDF for (as written in the start_paths of the playbook, relative to docs-dir), for example java-manual. Its antora.yml gives the docset name and version, and only that docset is built (see @neo4j-antora/pdf-generator, PDF_DOCSET_PATH). Leave blank for a repository with one docset, where antora.yml is in docs-dir.'
+        required: false
+        type: string
+        default: ''
+      shared-paths:
+        description: 'Only with docset-path: comma-separated folders the docset depends on, for example common-content. They are built with the docset but get no PDF.'
+        required: false
+        type: string
+        default: ''
 
     outputs:
       docset:
@@ -93,6 +103,8 @@ jobs:
       ANTORA_EXTENSIONS: ${{ inputs.antora-extensions }}
       ANTORA_EXTENSIONS_EXCLUDE: ${{ inputs.antora-extensions-exclude }}
       VERSIONLESS: ${{ inputs.versionless }}
+      DOCSET_PATH: ${{ inputs.docset-path }}
+      SHARED_PATHS: ${{ inputs.shared-paths }}
       # Same dev/prod split as reusable-docs-build.yml's own DOCS_PUBLISH_URL (see its
       # own comment on this - TEMPORARY hardcoded values, same reason: secrets.* always
       # resolves empty here, no caller of this reusable workflow has secrets: inherit).
@@ -109,42 +121,6 @@ jobs:
         sudo apt-get update
         sudo apt-get install --only-upgrade -y ca-certificates
         sudo update-ca-certificates --fresh
-
-    - name: Distrust remaining eMudhra/emSign roots (system and Node)
-      # Mozilla removed emSign ECC Root CA - G3 (and C1, C3) from NSS after the
-      # eMudhra intermediate CA incident. Node 24.22.1, which we enforce, carries
-      # that change, but the Ubuntu system store still trusts those roots, so tools
-      # such as curl and git would too. Build a system CA bundle without any
-      # eMudhra/emSign root (emSign Root CA - G1 is the one Node still trusts, which
-      # Mozilla has not distrusted; dropping it is belt and braces) and point
-      # OpenSSL and Node (--use-openssl-ca) at it for every later step in this job.
-      # SSL_CERT_DIR is an empty directory so OpenSSL does not also load
-      # /etc/ssl/certs.
-      shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/ca-empty"
-        python3 - <<'PY'
-        import os, re, subprocess
-        certs = re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----\n',
-                           open('/etc/ssl/certs/ca-certificates.crt').read(), re.S)
-        keep, drop = [], 0
-        for c in certs:
-            subj = subprocess.run(['openssl', 'x509', '-noout', '-subject'], input=c,
-                                  capture_output=True, text=True).stdout
-            if re.search(r'emsign|emudhra', subj, re.I):
-                drop += 1
-            else:
-                keep.append(c)
-        assert len(keep) > 100, 'CA bundle unexpectedly small'
-        out = os.path.join(os.environ['RUNNER_TEMP'], 'ca-bundle-no-emudhra.crt')
-        open(out, 'w').write(''.join(keep))
-        print(f'kept {len(keep)} roots, removed {drop} eMudhra/emSign roots')
-        PY
-        {
-          echo "SSL_CERT_FILE=$RUNNER_TEMP/ca-bundle-no-emudhra.crt"
-          echo "SSL_CERT_DIR=$RUNNER_TEMP/ca-empty"
-          echo "NODE_OPTIONS=--use-openssl-ca"
-        } >> "$GITHUB_ENV"
 
     - name: Wait 7 days before installing newly published npm packages
       # Skips package versions published in the last 7 days, so a malicious or
@@ -182,16 +158,25 @@ jobs:
       working-directory: ${{ env.DOCS_DIR }}
       id: antora-yml
       run: |
-        name=$(grep -m1 '^name:' antora.yml | sed -E "s/^name:[[:space:]]*['\"]?([^'\"]*)['\"]?[[:space:]]*\$/\1/")
+        # A repository with several docsets keeps each one's antora.yml in its own folder.
+        descriptor=antora.yml
+        if [ -n "$DOCSET_PATH" ]; then
+          descriptor="${DOCSET_PATH%/}/antora.yml"
+        fi
+        if [ ! -f "$descriptor" ]; then
+          echo "::error::${descriptor} not found in ${DOCS_DIR}"
+          exit 1
+        fi
+        name=$(grep -m1 '^name:' "$descriptor" | sed -E "s/^name:[[:space:]]*['\"]?([^'\"]*)['\"]?[[:space:]]*\$/\1/")
         if [ -z "$name" ]; then
-          echo "::error::Could not read 'name' from antora.yml"
+          echo "::error::Could not read 'name' from ${descriptor}"
           exit 1
         fi
         echo "name=$name" >> "$GITHUB_OUTPUT"
         if [ "${VERSIONLESS}" != "true" ]; then
-          version=$(grep -m1 '^version:' antora.yml | sed -E "s/^version:[[:space:]]*['\"]?([^'\"]*)['\"]?[[:space:]]*\$/\1/")
+          version=$(grep -m1 '^version:' "$descriptor" | sed -E "s/^version:[[:space:]]*['\"]?([^'\"]*)['\"]?[[:space:]]*\$/\1/")
           if [ -z "$version" ]; then
-            echo "::error::Could not read 'version' from antora.yml"
+            echo "::error::Could not read 'version' from ${descriptor}"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -228,6 +213,11 @@ jobs:
     - name: Install docset dependencies
       working-directory: ${{ env.DOCS_DIR }}
       run: |
+        # This build always uses Antora 3.2 or later, which needs js-yaml ~5.4. A js-yaml entry
+        # under "overrides" in the docset package.json pins 4.x, and Antora then fails to start
+        # (yaml.CORE_SCHEMA.withTags is not a function), so drop it for this build. Only the CI
+        # copy of package.json changes.
+        npm pkg delete overrides.js-yaml
         npm install --omit=dev
         # Ensure a correct version of Antora, the same way reusable-docs-build.yml
         # does for the HTML build - @antora/pdf-extension needs the assembler
@@ -237,7 +227,7 @@ jobs:
         # transitive dependency (e.g. @antora/site-generator) on a stale,
         # pre-upgrade version even after the top-level antora package itself is
         # bumped - confirmed directly: without this, a docset pinning an older
-        # Antora (e.g. the 3.1.15 reusable-docs-build.yml itself defaults to)
+        # Antora (e.g. 3.1.x)
         # ends up with an @antora/site-generator that never emits the
         # componentsRegistered event @antora/assembler listens for, so the PDF
         # step silently produces nothing (exit 0, no error, no PDF).
@@ -299,6 +289,9 @@ jobs:
         # so those extensions can still find hoisted deps (e.g. vinyl) that
         # are only installed under docs-dir's node_modules.
         NODE_PATH: ${{ github.workspace }}/${{ env.DOCS_DIR }}/node_modules
+        # Read by @neo4j-antora/pdf-generator: build only this docset (blank: all components).
+        PDF_DOCSET_PATH: ${{ env.DOCSET_PATH }}
+        PDF_SHARED_PATHS: ${{ env.SHARED_PATHS }}
       # --url, same as reusable-docs-build.yml's own HTML build: cascades into the
       # docset's own site-url (used for canonical links/sitemaps). DOCS_PUBLISH_URL
       # itself (this step's own env, set above) is also what convert.js reads
@@ -320,6 +313,15 @@ jobs:
         if [ -z "$pdf_candidates" ]; then
           echo "::error::No PDF found under build/ - check the Antora log above"
           exit 1
+        fi
+        if [ -n "$DOCSET_PATH" ]; then
+          # The docsets of a repository share one build/, and the version alone (the same for
+          # all of them in docs-drivers) does not say which PDF is which: match the docset name.
+          pdf_candidates=$(echo "$pdf_candidates" | grep -F "/${{ steps.antora-yml.outputs.name }}/" || true)
+          if [ -z "$pdf_candidates" ]; then
+            echo "::error::No PDF found for docset '${{ steps.antora-yml.outputs.name }}' under build/"
+            exit 1
+          fi
         fi
         if [ "${VERSIONLESS}" = "true" ]; then
           # No version segment to disambiguate by - only one PDF is expected.

@@ -1,5 +1,6 @@
 {
     "products": [
+        "APOC",
         "Bloom",
         "Cypher",
         "Neo4j",
@@ -122,6 +123,23 @@
                 ],
                 "inline": [
                     "label:cypher-25[]"
+                ]
+            }
+        },
+        "cypher-5-only":{
+            "description": "Function available only in Cypher 5",
+            "labelCategory": "product",
+            "product": "Cypher 5",
+            "displayText": "Cypher 5 only",
+            "usage": {
+                "page-role": [
+                    ":page-role: cypher-5-only"
+                ],
+                "role": [
+                    "[role=label--cypher-5-only]"
+                ],
+                "inline": [
+                    "label:cypher-5-only[]"
                 ]
             }
         },
@@ -395,6 +413,22 @@
                 ],
                 "inline": [
                     "label:aura-ds-professional[]"
+                ]
+            }
+        },
+        "not-on-mvcc":{
+            "description": "Feature is not compatible with MVCC",
+            "labelCategory": "product",
+            "displayText": "Incompatible with MVCC",
+            "usage": {
+                "page-role": [
+                    ":page-role: not-on-mvcc"
+                ],
+                "role": [
+                    "[role=label--not-on-mvcc]"
+                ],
+                "inline": [
+                    "label:not-on-mvcc[]"
                 ]
             }
         },

@@ -28,6 +28,7 @@ const os = require('node:os')
 // those have no such conflict and should stay deduped normally.
 const RENDERER = path.join(__dirname, '../vendor/node_modules/asciidoctor-pdf/bin/asciidoctor-web-pdf')
 const PRINT_CSS = path.join(__dirname, '../pdf-theme/print.css')
+const PAGE_ROLE_PREPROCESSOR = path.join(__dirname, '../vendor/extensions/page-role-preprocessor.js')
 const ROLES_LABELS_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/roles-labels-postprocessor.js')
 const REMOTE_INCLUDE_ADAPTER = path.join(__dirname, '../vendor/extensions/remote-include-adapter.js')
 const MACROS_ADAPTER = path.join(__dirname, '../vendor/extensions/macros-adapter.js')
@@ -36,6 +37,8 @@ const COLOPHON_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/coloph
 const ABSOLUTE_LINKS_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/absolute-links-postprocessor.js')
 const DOC_WRAPPER_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/doc-wrapper-postprocessor.js')
 const CYPHER_LANGUAGE_ADAPTER = path.join(__dirname, '../vendor/extensions/cypher-language-adapter.js')
+const KROKI_ADAPTER = path.join(__dirname, '../vendor/extensions/kroki-adapter.js')
+const IFRAME_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/iframe-postprocessor.js')
 const TABBED_EXAMPLE_POSTPROCESSOR = path.join(__dirname, '../vendor/extensions/tabbed-example-postprocessor.js')
 
 // Unlike the extensions above, `@djencks/asciidoctor-mathjax` isn't a
@@ -217,10 +220,16 @@ function readStdin () {
 // asciidoctor-web-pdf only reads these from the environment (no -a attribute or
 // CLI flag equivalent - see lib/browser.js) and defaults to 30s, which a large
 // docset can easily exceed. Give it more headroom here rather than relying on
-// whoever runs the build to remember to export these.
+// whoever runs the build to remember to export these. Rendering, printing and
+// protocol calls (PUPPETEER_PROTOCOL_TIMEOUT, added by setup-vendor.js) all run
+// for as long as the whole layout takes, about 40 minutes for the Cypher Manual,
+// so they get 2 hours. Values already set in the environment win.
+const TWO_HOURS = String(2 * 60 * 60 * 1000)
 const PUPPETEER_TIMEOUT_ENV = {
   PUPPETEER_NAVIGATION_TIMEOUT: '180000',
-  PUPPETEER_RENDERING_TIMEOUT: '180000',
+  PUPPETEER_RENDERING_TIMEOUT: TWO_HOURS,
+  PUPPETEER_PRINT_TIMEOUT: TWO_HOURS,
+  PUPPETEER_PROTOCOL_TIMEOUT: TWO_HOURS,
 }
 
 // antora-assembler-pdf.yml deliberately does NOT set a `stylesheet` attribute
@@ -287,13 +296,16 @@ Promise.all([buildStylesheet(), readStdin()]).then(([stylesheet, adoc]) => {
     // loads every `--extension` up front, before conversion starts, so position in this
     // list doesn't matter beyond that) - see cypher-language-adapter.js's own comment.
     '--extension', CYPHER_LANGUAGE_ADAPTER,
+    '--extension', PAGE_ROLE_PREPROCESSOR,
     '--extension', ROLES_LABELS_POSTPROCESSOR,
     '--extension', REMOTE_INCLUDE_ADAPTER,
     '--extension', MACROS_ADAPTER,
+    '--extension', KROKI_ADAPTER,
     '--extension', COLOPHON_POSTPROCESSOR,
     '--extension', ABSOLUTE_LINKS_POSTPROCESSOR,
     '--extension', DOC_WRAPPER_POSTPROCESSOR,
     '--extension', TABBED_EXAMPLE_POSTPROCESSOR,
+    '--extension', IFRAME_POSTPROCESSOR,
   ]
   const prefix = linkPrefix()
   if (prefix) extraArgs.push('-a', `absolute-link-prefix=${prefix}`)

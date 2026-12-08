@@ -10,7 +10,8 @@
   "author": "Neo4j",
   "license": "MIT",
   "dependencies": {
-    "dotenv": "18.0.5",
-    "octokit": "5.0.5"
+    "dotenv": "18.0.10",
+    "octokit": "5.0.5",
+    "surge": "0.57.1"
   }
 }
