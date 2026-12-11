@@ -65,11 +65,6 @@ on:
         required: false
         type: string
         default: ''
-      publish-base-path:
-        description: 'Where the repository publishes, when it is not /docs, as it is in config/branch-record.yml of docs-publish (for example /docs/genai). Starts with /docs and has no trailing slash. Its part after /docs is added to the site URL that is passed to Antora as --url, so the canonical links of the build are the published ones. DOCS_PUBLISH_URL itself stays at the docs root: the PDF generator reads it to make links to other manuals absolute, and strips the /docs from it. Blank for a repository that publishes to /docs. The docs-trigger-builds workflow sends it, from the record, and only when the record has one.'
-        required: false
-        type: string
-        default: ''
       docset-path:
         description: 'For a repository with several docsets: the folder of the one docset to build a PDF for (as written in the start_paths of the playbook, relative to docs-dir), for example java-manual. Its antora.yml gives the docset name and version, and only that docset is built (see @neo4j-antora/pdf-generator, PDF_DOCSET_PATH). Leave blank for a repository with one docset, where antora.yml is in docs-dir.'
         required: false
@@ -108,7 +103,6 @@ jobs:
       ANTORA_EXTENSIONS: ${{ inputs.antora-extensions }}
       ANTORA_EXTENSIONS_EXCLUDE: ${{ inputs.antora-extensions-exclude }}
       VERSIONLESS: ${{ inputs.versionless }}
-      PUBLISH_BASE_PATH: ${{ inputs.publish-base-path }}
       DOCSET_PATH: ${{ inputs.docset-path }}
       SHARED_PATHS: ${{ inputs.shared-paths }}
       # Same dev/prod split as reusable-docs-build.yml's own DOCS_PUBLISH_URL (see its
@@ -121,23 +115,6 @@ jobs:
       DOCS_PUBLISH_URL: "${{ inputs.publish-env == 'dev' && 'https://development.neo4j.dev/docs/sandbox/restructure/docs' || 'https://neo4j.com/docs' }}"
 
     steps:
-    # publish-base-path ends up in the site URL of the build, so it is checked here as well as where it comes from
-    # (config/branch-record.yml of docs-publish, read by docs-trigger-builds). SITE_URL_SUFFIX is its part after
-    # /docs (blank for /docs and for no value), which the --url of the build adds to DOCS_PUBLISH_URL. It is set for
-    # the steps after this one: there is no substring function in an expression.
-    - name: Check publish-base-path
-      shell: bash
-      run: |
-        suffix=""
-        if [[ -n "${PUBLISH_BASE_PATH}" ]]; then
-          if [[ ! "${PUBLISH_BASE_PATH}" =~ ^/docs(/[A-Za-z0-9._-]+)*$ || "${PUBLISH_BASE_PATH}" =~ /\.\.?(/|$) ]]; then
-            echo "::error::publish-base-path must start with /docs and have no trailing slash, . or .. (found ${PUBLISH_BASE_PATH})"
-            exit 1
-          fi
-          suffix="${PUBLISH_BASE_PATH#/docs}"
-        fi
-        echo "SITE_URL_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
-
     - name: Patch eMudhra CA compromise
       shell: bash
       run: |
@@ -292,6 +269,35 @@ jobs:
           antora_cli_extensions="--extension ${extension} ${antora_cli_extensions}"
         done
         echo "ANTORA_CLI_EXTENSIONS=${antora_cli_extensions}" >> $GITHUB_ENV
+
+    # The publish URL of the docs, from two things. The site.url of the playbook is always the production one
+    # (https://neo4j.com/docs), and says where the content is meant to live: https://neo4j.com/docs/genai/ for
+    # docs-genai-plugin and docs-genai-tutorials. DOCS_PUBLISH_URL says where the docs root is: neo4j.com/docs on prod,
+    # the staging docs root on dev. The --url of the build is that root plus the part of the path of site.url after
+    # /docs, which is SITE_URL_SUFFIX (/genai; blank for a playbook on /docs, or without a site.url). A path that is not
+    # below /docs is ignored, with a warning. docs-publish uploads to the same path, from the publish-base-path of the
+    # repository in its branch record (config/branch-record.yml).
+    - name: Work out the publish URL from the playbook
+      working-directory: ${{ env.DOCS_DIR }}
+      shell: bash
+      env:
+        PLAYBOOK: publish.yml
+      run: |
+        suffix=""
+        site_url=""
+        if [[ -f "${PLAYBOOK}" ]]; then
+          site_url=$(yq '.site.url // ""' "${PLAYBOOK}")
+          path=$(sed -E 's|^[A-Za-z][A-Za-z0-9+.-]*://[^/]*||; s|[?#].*$||; s|/+$||' <<< "${site_url}")
+          if [[ -z "${path}" || "${path}" == "/docs" ]]; then
+            :
+          elif [[ "${path}" =~ ^/docs(/[A-Za-z0-9._-]+)+$ && ! "${path}" =~ /\.\.?(/|$) ]]; then
+            suffix="${path#/docs}"
+          else
+            echo "::warning::site.url of ${PLAYBOOK} (${site_url}) is not below /docs, so it is not used for the publish URL"
+          fi
+        fi
+        echo "SITE_URL_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
+        echo "Publish URL suffix: ${suffix:-none} (site.url: ${site_url:-not set})"
 
     # Reuses whichever script the docset already runs for a normal build
     # (default verify:publish) rather than needing its own dedicated PDF

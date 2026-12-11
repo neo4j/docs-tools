@@ -104,29 +104,15 @@ jobs:
           dev=$(yq ".\"${REPO}\".dev.ref // \"\"" <<< "${record}")
           prod=$(yq ".\"${REPO}\".prod.ref // \"\"" <<< "${record}")
 
-          # publish-base-path: where this repository publishes, when it is not /docs (docs-genai-plugin and
-          # docs-genai-tutorials publish below /docs/genai). Blank for every other repository. The build needs it
-          # for the site URL it generates, which docs-publish cannot supply, so it is sent on to the build.
-          base=$(yq ".\"${REPO}\".\"publish-base-path\" // \"\"" <<< "${record}")
-          if [[ -n "${base}" && ( ! "${base}" =~ ^/docs(/[A-Za-z0-9._-]+)*$ || "${base}" =~ /\.\.?(/|$) ) ]]; then
-            echo "::error::publish-base-path of ${REPO} in config/branch-record.yml must start with /docs and have no trailing slash, . or .. (found ${base})"
-            exit 1
-          fi
-          [[ "${base}" == "/docs" ]] && base=""
-
-          {
-            echo "dev-branch=${dev}"
-            echo "prod-branch=${prod}"
-            echo "publish-base-path=${base}"
-          } >> "${GITHUB_OUTPUT}"
-          echo "${REPO}: dev=${dev:-none} prod=${prod:-none} publish-base-path=${base:-/docs} (record read from ${RECORD_REF})"
+          echo "dev-branch=${dev}" >> "${GITHUB_OUTPUT}"
+          echo "prod-branch=${prod}" >> "${GITHUB_OUTPUT}"
+          echo "${REPO}: dev=${dev:-none} prod=${prod:-none} (record read from ${RECORD_REF})"
 
       - name: Set builds
         id: set-builds
         env:
           DEV_BRANCH: ${{ steps.record.outputs.dev-branch }}
           PROD_BRANCH: ${{ steps.record.outputs.prod-branch }}
-          PUBLISH_BASE_PATH: ${{ steps.record.outputs.publish-base-path }}
           GH_TOKEN: ${{ github.token }}
           DOCS_DIR: ${{ inputs.docs-dir }}
           ANTORA_PLAYBOOK: ${{ inputs.antora-playbook }}
@@ -383,10 +369,7 @@ jobs:
             done
           fi
 
-          # Only a repository that publishes below something other than /docs has a basePath, so the other
-          # repositories' builds are exactly what they were.
-          builds=$(jq -nc --argjson html "$html_builds" --argjson pdf "$pdf_build" --arg base "${PUBLISH_BASE_PATH}" \
-            '($html + $pdf) | map(if $base != "" then . + {basePath:$base} else . end)')
+          builds=$(jq -nc --argjson html "$html_builds" --argjson pdf "$pdf_build" '$html + $pdf')
           echo "builds=${builds}" >> "${GITHUB_OUTPUT}"
 
   # One matrix job instance per build plan resolved, each dispatching its target workflow
@@ -430,14 +413,10 @@ jobs:
         with:
           script: |
             const build = JSON.parse(process.env.BUILD)
-            // Both docs-generate-html.yml and docs-generate-pdf.yml accept publish-env, and the
-            // optional inputs below, and nothing else. Neither has a build-ref input: the ref below
-            // is the branch the dispatched run is on, so it builds github.ref_name.
+            // Both docs-generate-html.yml and docs-generate-pdf.yml accept publish-env and nothing
+            // else. Neither has a build-ref input: the ref below is the branch the dispatched run
+            // is on, so it builds github.ref_name.
             const inputs = { 'publish-env': build.publishEnv }
-            // Only a repository that publishes below something other than /docs has this: where
-            // it publishes, which the build needs for the site URL it generates. A repository
-            // without it never gets an input its workflow doesn't declare.
-            if (build.basePath) inputs['publish-base-path'] = build.basePath
             // Only a PDF of a branch other than the one it is dispatched on has a build-ref.
             if (build.buildRefInput) inputs['build-ref'] = build.buildRefInput
             // Only a PDF of a repository with several docsets has these: the folder of the one
