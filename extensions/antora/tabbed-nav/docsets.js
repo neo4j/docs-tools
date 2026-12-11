@@ -30,29 +30,35 @@ function findFirstUrl (items) {
 // Where the PDF for a docset version is stored, relative to the site root / publish
 // prefix: <component>/<version>/_exports/neo4j-<component>-<version>.pdf. The version
 // segment is omitted for an unversioned docset.
-function pdfStoragePath (component, version) {
-  return [component, version, '_exports', pdfFilename(component, version)].filter(Boolean).join('/')
+function pdfStoragePath (component, version, namePrefix = '') {
+  return [component, version, '_exports', pdfFilename(component, version, namePrefix)].filter(Boolean).join('/')
 }
 
 // The public URL drops _exports (a server proxy rule maps it back to the stored file).
-function pdfPublicUrl (component, version) {
-  return '/' + [component, version, pdfFilename(component, version)].filter(Boolean).join('/')
+function pdfPublicUrl (component, version, namePrefix = '') {
+  return '/' + [component, version, pdfFilename(component, version, namePrefix)].filter(Boolean).join('/')
 }
 
-function pdfFilename (component, version) {
-  return `neo4j-${component}${version ? '-' + version : ''}.pdf`
+// neo4j-<component>-<version>.pdf. For a docset that is published below a base path, the name of the component has the
+// base path in front of it (publish-base.js, pdfNamePrefix): neo4j-genai-plugin-25.pdf for the plugin docset at /genai.
+function pdfFilename (component, version, namePrefix = '') {
+  return `neo4j-${namePrefix}${component}${version ? '-' + version : ''}.pdf`
 }
 
 // The public URL of the PDF of a docset version, from the keys that are in the bucket, or null when there is none.
 // base is the publish prefix of the bucket (docs/). A docset is normally at <base><component>/<version>/..., but a
 // repository that publishes below something other than /docs, such as docs-genai-plugin below /docs/genai, is at
-// <base>genai/<component>/<version>/..., so the PDF is found by the end of its path, and its URL is where it is.
+// <base>genai/<component>/<version>/..., and its PDF is called neo4j-genai-plugin-25.pdf. So the PDF is found by the
+// folder it is in, which ends with <component>/<version>, and by a name that is neo4j-, anything that was put in
+// front of the component, and the component and version. Its URL is where it is, without _exports.
 function findPdfUrl (pdfKeys, base, component, version) {
-  const tail = '/' + pdfStoragePath(component, version)
+  const folderEnd = '/' + [component, version].filter(Boolean).join('/')
+  const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const name = new RegExp(`^neo4j-(?:[A-Za-z0-9._-]+-)?${escape(component)}${version ? '-' + escape(version) : ''}\\.pdf$`)
   for (const key of pdfKeys) {
     if (!key.startsWith(base)) continue
-    const relative = '/' + key.slice(base.length)
-    if (relative.endsWith(tail)) return relative.slice(0, relative.length - tail.length) + pdfPublicUrl(component, version)
+    const found = ('/' + key.slice(base.length)).match(/^(.*)\/_exports\/([^/]+)$/)
+    if (found && found[1].endsWith(folderEnd) && name.test(found[2])) return `${found[1]}/${found[2]}`
   }
   return null
 }

@@ -376,8 +376,14 @@ jobs:
         # @antora/assembler's own filename (just <component>-<version>, no product
         # name) isn't self-identifying once the file is out of context, e.g. sitting
         # in a Downloads folder or a Slack thread.
+        #
+        # For a docset that is published below a base path (SITE_URL_SUFFIX, such as /genai, worked out
+        # from the playbook above) the name of the component has the base path in front of it, with the
+        # slashes as -: neo4j-genai-plugin-25.pdf, not neo4j-plugin-25.pdf. Blank for a docset at /docs.
+        name_prefix="${SITE_URL_SUFFIX#/}"
+        name_prefix="${name_prefix//\//-}"
         dir=$(dirname "$pdf_path")
-        filename="neo4j-$(basename "$pdf_path")"
+        filename="neo4j-${name_prefix:+${name_prefix}-}$(basename "$pdf_path")"
         mv "$pdf_path" "$dir/$filename"
         echo "pdf-path=$dir/$filename" >> "$GITHUB_OUTPUT"
 
