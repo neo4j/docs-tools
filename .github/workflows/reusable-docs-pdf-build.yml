@@ -65,6 +65,11 @@ on:
         required: false
         type: string
         default: ''
+      publish-base-path:
+        description: 'Where the repository publishes, when it is not /docs, as it is in config/branch-record.yml of docs-publish (for example /docs/genai). Starts with /docs and has no trailing slash. Its part after /docs is added to the site URL that is passed to Antora as --url, so the canonical links of the build are the published ones. DOCS_PUBLISH_URL itself stays at the docs root: the PDF generator reads it to make links to other manuals absolute, and strips the /docs from it. Blank for a repository that publishes to /docs. The docs-trigger-builds workflow sends it, from the record, and only when the record has one.'
+        required: false
+        type: string
+        default: ''
       docset-path:
         description: 'For a repository with several docsets: the folder of the one docset to build a PDF for (as written in the start_paths of the playbook, relative to docs-dir), for example java-manual. Its antora.yml gives the docset name and version, and only that docset is built (see @neo4j-antora/pdf-generator, PDF_DOCSET_PATH). Leave blank for a repository with one docset, where antora.yml is in docs-dir.'
         required: false
@@ -103,6 +108,7 @@ jobs:
       ANTORA_EXTENSIONS: ${{ inputs.antora-extensions }}
       ANTORA_EXTENSIONS_EXCLUDE: ${{ inputs.antora-extensions-exclude }}
       VERSIONLESS: ${{ inputs.versionless }}
+      PUBLISH_BASE_PATH: ${{ inputs.publish-base-path }}
       DOCSET_PATH: ${{ inputs.docset-path }}
       SHARED_PATHS: ${{ inputs.shared-paths }}
       # Same dev/prod split as reusable-docs-build.yml's own DOCS_PUBLISH_URL (see its
@@ -115,6 +121,23 @@ jobs:
       DOCS_PUBLISH_URL: "${{ inputs.publish-env == 'dev' && 'https://development.neo4j.dev/docs/sandbox/restructure/docs' || 'https://neo4j.com/docs' }}"
 
     steps:
+    # publish-base-path ends up in the site URL of the build, so it is checked here as well as where it comes from
+    # (config/branch-record.yml of docs-publish, read by docs-trigger-builds). SITE_URL_SUFFIX is its part after
+    # /docs (blank for /docs and for no value), which the --url of the build adds to DOCS_PUBLISH_URL. It is set for
+    # the steps after this one: there is no substring function in an expression.
+    - name: Check publish-base-path
+      shell: bash
+      run: |
+        suffix=""
+        if [[ -n "${PUBLISH_BASE_PATH}" ]]; then
+          if [[ ! "${PUBLISH_BASE_PATH}" =~ ^/docs(/[A-Za-z0-9._-]+)*$ || "${PUBLISH_BASE_PATH}" =~ /\.\.?(/|$) ]]; then
+            echo "::error::publish-base-path must start with /docs and have no trailing slash, . or .. (found ${PUBLISH_BASE_PATH})"
+            exit 1
+          fi
+          suffix="${PUBLISH_BASE_PATH#/docs}"
+        fi
+        echo "SITE_URL_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
+
     - name: Patch eMudhra CA compromise
       shell: bash
       run: |
@@ -299,7 +322,7 @@ jobs:
       # flag to pass it through any other way, but env vars already reach that child
       # process for free. See convert.js's own linkPrefix() comment for why
       # absolute-links-postprocessor.js needs this exact value, not just an origin.
-      run: npm run "$PACKAGE_SCRIPT" -- --url "$DOCS_PUBLISH_URL" $ANTORA_CLI_EXTENSIONS
+      run: npm run "$PACKAGE_SCRIPT" -- --url "${DOCS_PUBLISH_URL}${SITE_URL_SUFFIX}" $ANTORA_CLI_EXTENSIONS
 
     - name: Get the dir that contains the PDF
       if: steps.run-pdf-build.outcome == 'success'

@@ -118,6 +118,11 @@ on:
         required: false
         type: boolean
         default: false
+      publish-base-path:
+        description: 'Where the repository publishes, when it is not /docs, as it is in config/branch-record.yml of docs-publish (for example /docs/genai). Starts with /docs and has no trailing slash. Its part after /docs is added to the site URL that a publish build passes to Antora as --url, so the canonical links and the sitemaps are the published ones. Blank for a repository that publishes to /docs. The docs-trigger-builds workflow sends it, from the record, and only when the record has one.'
+        required: false
+        type: string
+        default: ''
 
     secrets:
       DOCS_NAV_USER_AGENT:
@@ -156,6 +161,7 @@ jobs:
       FETCH_DEPTH: ${{ inputs.fetch-depth }}
       DOCS_DIR: ${{ inputs.docs-dir }}
       SITE_DIR: ${{ inputs.site-dir }}
+      PUBLISH_BASE_PATH: ${{ inputs.publish-base-path }}
       # Publish builds use the real published URL. TEMPORARY: hardcoded rather than read
       # from a secret, because reusable workflows never get the caller's secrets (org,
       # repo, or environment) unless the caller adds `secrets: inherit` - no caller of
@@ -197,6 +203,23 @@ jobs:
       SPARSE_CHECKOUT_EXTRA_PATHS: ${{ inputs.sparse-checkout-extra-paths }}
 
     steps:
+    # publish-base-path ends up in the site URL of the build, so it is checked here as well as where it comes from
+    # (config/branch-record.yml of docs-publish, read by docs-trigger-builds). SITE_URL_SUFFIX is its part after
+    # /docs (blank for /docs and for no value), which the --url of the build adds to DOCS_PUBLISH_URL. It is set for
+    # the steps after this one: there is no substring function in an expression.
+    - name: Check publish-base-path
+      shell: bash
+      run: |
+        suffix=""
+        if [[ -n "${PUBLISH_BASE_PATH}" ]]; then
+          if [[ ! "${PUBLISH_BASE_PATH}" =~ ^/docs(/[A-Za-z0-9._-]+)*$ || "${PUBLISH_BASE_PATH}" =~ /\.\.?(/|$) ]]; then
+            echo "::error::publish-base-path must start with /docs and have no trailing slash, . or .. (found ${PUBLISH_BASE_PATH})"
+            exit 1
+          fi
+          suffix="${PUBLISH_BASE_PATH#/docs}"
+        fi
+        echo "SITE_URL_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
+
     - name: Patch eMudhra CA compromise
       shell: bash
       run: |
@@ -415,7 +438,7 @@ jobs:
         # surge.sh URL it's about to be deployed to (see docs-deploy-surge.yml, which
         # computes the same $ORG-$REPO-$DEPLOYID.surge.sh pattern), so nav links
         # depending on an absolute site URL still resolve.
-        ANTORA_CLI_OPTIONS: "${{ inputs.antora-cli-options }}${{ inputs.package-script == 'verify:publish' && format(' --url {0}', env.DOCS_PUBLISH_URL) || format(' --url https://{0}-{1}-{2}.surge.sh', github.repository_owner, github.event.repository.name, inputs.deploy-id) }}"
+        ANTORA_CLI_OPTIONS: "${{ inputs.antora-cli-options }}${{ inputs.package-script == 'verify:publish' && format(' --url {0}{1}', env.DOCS_PUBLISH_URL, env.SITE_URL_SUFFIX) || format(' --url https://{0}-{1}-{2}.surge.sh', github.repository_owner, github.event.repository.name, inputs.deploy-id) }}"
         # Opt-in only (fetch-nav-preview input, default false): a PR-preview build
         # only generates this one repo's own nav shard, so without fetching, its
         # cross-docset tab strip shows just that. Setting an explicit nav source is
