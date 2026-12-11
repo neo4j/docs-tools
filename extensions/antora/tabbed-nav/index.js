@@ -3,6 +3,7 @@ const File = require('vinyl')
 const fs = require('fs')
 const { title } = require('process')
 const { DOCSETS_FILE, entriesFromTabs, finalizeDocsets, findFirstUrl, pdfStoragePath } = require('./docsets')
+const { prefixInternalUrls, publishSuffix } = require('./publish-base')
 
 // Filename used for per-component nav shards. The same name is referenced by
 // the S3 aggregator (./aggregate.js) when discovering shards.
@@ -544,12 +545,18 @@ module.exports.register = function ({ config }) {
           }
         }
 
+        // The urls of a repository that publishes below something other than /docs (SITE_URL_SUFFIX, such
+        // as /genai) get that in front of them, so that the aggregated nav links to where the pages are
+        // published. Blank for every other repository, and the shards are then exactly what they were.
+        const suffix = publishSuffix()
+        if (suffix) logger[logLevel]({ suffix }, 'Adding the publish base path to the urls of the nav shards')
+
         for (const component of componentNames) {
           const shard = {}
           for (const tab of Object.keys(tabNavContents)) {
             if (tabNavContents[tab][component]) {
               if (!shard[tab]) shard[tab] = {}
-              shard[tab][component] = tabNavContents[tab][component]
+              shard[tab][component] = prefixInternalUrls(tabNavContents[tab][component], suffix)
             }
           }
           navShards.push(shard)

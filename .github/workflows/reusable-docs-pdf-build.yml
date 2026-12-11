@@ -270,6 +270,35 @@ jobs:
         done
         echo "ANTORA_CLI_EXTENSIONS=${antora_cli_extensions}" >> $GITHUB_ENV
 
+    # The publish URL of the docs, from two things. The site.url of the playbook is always the production one
+    # (https://neo4j.com/docs), and says where the content is meant to live: https://neo4j.com/docs/genai/ for
+    # docs-genai-plugin and docs-genai-tutorials. DOCS_PUBLISH_URL says where the docs root is: neo4j.com/docs on prod,
+    # the staging docs root on dev. The --url of the build is that root plus the part of the path of site.url after
+    # /docs, which is SITE_URL_SUFFIX (/genai; blank for a playbook on /docs, or without a site.url). A path that is not
+    # below /docs is ignored, with a warning. docs-publish uploads to the same path, from the publish-base-path of the
+    # repository in its branch record (config/branch-record.yml).
+    - name: Work out the publish URL from the playbook
+      working-directory: ${{ env.DOCS_DIR }}
+      shell: bash
+      env:
+        PLAYBOOK: publish.yml
+      run: |
+        suffix=""
+        site_url=""
+        if [[ -f "${PLAYBOOK}" ]]; then
+          site_url=$(yq '.site.url // ""' "${PLAYBOOK}")
+          path=$(sed -E 's|^[A-Za-z][A-Za-z0-9+.-]*://[^/]*||; s|[?#].*$||; s|/+$||' <<< "${site_url}")
+          if [[ -z "${path}" || "${path}" == "/docs" ]]; then
+            :
+          elif [[ "${path}" =~ ^/docs(/[A-Za-z0-9._-]+)+$ && ! "${path}" =~ /\.\.?(/|$) ]]; then
+            suffix="${path#/docs}"
+          else
+            echo "::warning::site.url of ${PLAYBOOK} (${site_url}) is not below /docs, so it is not used for the publish URL"
+          fi
+        fi
+        echo "SITE_URL_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
+        echo "Publish URL suffix: ${suffix:-none} (site.url: ${site_url:-not set})"
+
     # Reuses whichever script the docset already runs for a normal build
     # (default verify:publish) rather than needing its own dedicated PDF
     # script or playbook - the extension list above (which includes
@@ -299,7 +328,7 @@ jobs:
       # flag to pass it through any other way, but env vars already reach that child
       # process for free. See convert.js's own linkPrefix() comment for why
       # absolute-links-postprocessor.js needs this exact value, not just an origin.
-      run: npm run "$PACKAGE_SCRIPT" -- --url "$DOCS_PUBLISH_URL" $ANTORA_CLI_EXTENSIONS
+      run: npm run "$PACKAGE_SCRIPT" -- --url "${DOCS_PUBLISH_URL}${SITE_URL_SUFFIX}" $ANTORA_CLI_EXTENSIONS
 
     - name: Get the dir that contains the PDF
       if: steps.run-pdf-build.outcome == 'success'

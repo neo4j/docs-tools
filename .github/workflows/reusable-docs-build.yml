@@ -395,6 +395,35 @@ jobs:
         printf "\n\n<!---- Installed packages -->\n"
         npm list
 
+    # The publish URL of the docs, from two things. The site.url of the playbook is always the production one
+    # (https://neo4j.com/docs), and says where the content is meant to live: https://neo4j.com/docs/genai/ for
+    # docs-genai-plugin and docs-genai-tutorials. DOCS_PUBLISH_URL says where the docs root is: neo4j.com/docs on prod,
+    # the staging docs root on dev. The --url of the build is that root plus the part of the path of site.url after
+    # /docs, which is SITE_URL_SUFFIX (/genai; blank for a playbook on /docs, or without a site.url). A path that is not
+    # below /docs is ignored, with a warning. docs-publish uploads to the same path, from the publish-base-path of the
+    # repository in its branch record (config/branch-record.yml).
+    - name: Work out the publish URL from the playbook
+      working-directory: ${{ env.DOCS_DIR }}
+      shell: bash
+      env:
+        PLAYBOOK: ${{ env.ANTORA_PLAYBOOK }}
+      run: |
+        suffix=""
+        site_url=""
+        if [[ -f "${PLAYBOOK}" ]]; then
+          site_url=$(yq '.site.url // ""' "${PLAYBOOK}")
+          path=$(sed -E 's|^[A-Za-z][A-Za-z0-9+.-]*://[^/]*||; s|[?#].*$||; s|/+$||' <<< "${site_url}")
+          if [[ -z "${path}" || "${path}" == "/docs" ]]; then
+            :
+          elif [[ "${path}" =~ ^/docs(/[A-Za-z0-9._-]+)+$ && ! "${path}" =~ /\.\.?(/|$) ]]; then
+            suffix="${path#/docs}"
+          else
+            echo "::warning::site.url of ${PLAYBOOK} (${site_url}) is not below /docs, so it is not used for the publish URL"
+          fi
+        fi
+        echo "SITE_URL_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
+        echo "Publish URL suffix: ${suffix:-none} (site.url: ${site_url:-not set})"
+
     # A missing script name is a genuine config error - not something to tolerate the way
     # the run step's continue-on-error tolerates antora itself failing - so this step gets
     # no continue-on-error and fails the job outright.
@@ -415,7 +444,7 @@ jobs:
         # surge.sh URL it's about to be deployed to (see docs-deploy-surge.yml, which
         # computes the same $ORG-$REPO-$DEPLOYID.surge.sh pattern), so nav links
         # depending on an absolute site URL still resolve.
-        ANTORA_CLI_OPTIONS: "${{ inputs.antora-cli-options }}${{ inputs.package-script == 'verify:publish' && format(' --url {0}', env.DOCS_PUBLISH_URL) || format(' --url https://{0}-{1}-{2}.surge.sh', github.repository_owner, github.event.repository.name, inputs.deploy-id) }}"
+        ANTORA_CLI_OPTIONS: "${{ inputs.antora-cli-options }}${{ inputs.package-script == 'verify:publish' && format(' --url {0}{1}', env.DOCS_PUBLISH_URL, env.SITE_URL_SUFFIX) || format(' --url https://{0}-{1}-{2}.surge.sh', github.repository_owner, github.event.repository.name, inputs.deploy-id) }}"
         # Opt-in only (fetch-nav-preview input, default false): a PR-preview build
         # only generates this one repo's own nav shard, so without fetching, its
         # cross-docset tab strip shows just that. Setting an explicit nav source is
