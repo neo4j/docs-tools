@@ -43,6 +43,20 @@ function pdfFilename (component, version) {
   return `neo4j-${component}${version ? '-' + version : ''}.pdf`
 }
 
+// The public URL of the PDF of a docset version, from the keys that are in the bucket, or null when there is none.
+// base is the publish prefix of the bucket (docs/). A docset is normally at <base><component>/<version>/..., but a
+// repository that publishes below something other than /docs, such as docs-genai-plugin below /docs/genai, is at
+// <base>genai/<component>/<version>/..., so the PDF is found by the end of its path, and its URL is where it is.
+function findPdfUrl (pdfKeys, base, component, version) {
+  const tail = '/' + pdfStoragePath(component, version)
+  for (const key of pdfKeys) {
+    if (!key.startsWith(base)) continue
+    const relative = '/' + key.slice(base.length)
+    if (relative.endsWith(tail)) return relative.slice(0, relative.length - tail.length) + pdfPublicUrl(component, version)
+  }
+  return null
+}
+
 // Latest first, then the rest newest-looking first.
 function compareVersions (a, b) {
   if (a.latest !== b.latest) return a.latest ? -1 : 1
@@ -82,9 +96,14 @@ function entriesFromTabs (tabs) {
 // Merges entries by component name, versions by version, and adds the pdf links.
 // Later entries win over earlier ones (a version's url/latest are replaced; a group or
 // title is only replaced by a non-empty one), so pass the lower-priority source first.
-// pdfExists(component, version) -> boolean is called once per version; `pdf` is only set
-// when it returns true.
+// pdfExists(component, version) is called once per version; `pdf` is only set when it
+// returns true, which gives the usual url (/<component>/<version>/<file>), or the url of
+// the pdf as a string, for a docset that is published somewhere else (see findPdfUrl).
 function finalizeDocsets (entries, pdfExists = () => false) {
+  const pdfLink = (name, version) => {
+    const found = pdfExists(name, version)
+    return found === true ? pdfPublicUrl(name, version) : typeof found === 'string' && found ? found : null
+  }
   const merged = new Map()
   for (const entry of entries) {
     if (!entry || !entry.name) continue
@@ -117,13 +136,16 @@ function finalizeDocsets (entries, pdfExists = () => false) {
       versions: Array.from(versions.entries())
         .map(([version, { latest, url, selectorText }]) => ({ version, latest, url, selectorText }))
         .sort(compareVersions)
-        .map(({ version, latest, url, selectorText }) => ({
-          version,
-          latest,
-          ...(selectorText !== undefined && { selectorText }),
-          url,
-          ...(pdfExists(name, version) && { pdf: pdfPublicUrl(name, version) }),
-        })),
+        .map(({ version, latest, url, selectorText }) => {
+          const pdf = pdfLink(name, version)
+          return {
+            version,
+            latest,
+            ...(selectorText !== undefined && { selectorText }),
+            url,
+            ...(pdf && { pdf }),
+          }
+        }),
     }))
 }
 
@@ -132,6 +154,7 @@ module.exports = {
   entriesFromTabs,
   finalizeDocsets,
   findFirstUrl,
+  findPdfUrl,
   pdfStoragePath,
   pdfPublicUrl,
 }

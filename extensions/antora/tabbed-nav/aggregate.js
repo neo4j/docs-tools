@@ -28,7 +28,7 @@ try {
 // generate stage in ./index.js.
 const SHARD_FILENAME = 'nav.json'
 
-const { DOCSETS_FILE, entriesFromTabs, finalizeDocsets, pdfStoragePath } = require('./docsets')
+const { DOCSETS_FILE, entriesFromTabs, finalizeDocsets, findPdfUrl } = require('./docsets')
 
 const BUCKET = process.env.AWS_BUCKET
 const PREFIX = process.env.DOCS_PREFIX
@@ -137,7 +137,7 @@ function deepMerge (target, source) {
   const base = PREFIX.replace(/\/+$/, '') + '/'
   const docsets = finalizeDocsets(
     entriesFromTabs(merged),
-    (component, version) => pdfKeys.has(base + pdfStoragePath(component, version))
+    (component, version) => findPdfUrl(pdfKeys, base, component, version)
   )
   console.log(`Writing docsets.json (${docsets.length} docsets) to s3://${BUCKET}/${DOCSETS_KEY}`)
   await putJson(DOCSETS_KEY, docsets)
