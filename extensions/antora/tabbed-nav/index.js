@@ -3,7 +3,7 @@ const File = require('vinyl')
 const fs = require('fs')
 const { title } = require('process')
 const { DOCSETS_FILE, entriesFromTabs, finalizeDocsets, findFirstUrl, pdfStoragePath } = require('./docsets')
-const { pdfNamePrefix, prefixInternalUrls, publishSuffix } = require('./publish-base')
+const { pdfNamePrefix, prefixInternalUrls, publishSuffix, relativizeInternalUrls } = require('./publish-base')
 
 // Filename used for per-component nav shards. The same name is referenced by
 // the S3 aggregator (./aggregate.js) when discovering shards.
@@ -616,6 +616,11 @@ module.exports.register = function ({ config }) {
           logger[logLevel]('Consuming tab nav file from: %s', navFilePath)
           navFromFile = JSON.parse(fs.readFileSync(navFilePath, 'utf8'))
         }
+
+        // The urls in tabs.json are relative to the docs root. The page template puts the site path (which ends
+        // with the base path of a docset that publishes below /docs, such as /genai) in front of them, so for
+        // the pages of this build they are made relative to the site path. A copy: tabs.json is already written.
+        navFromFile = relativizeInternalUrls(navFromFile, publishSuffix())
 
         // Sort components in each tab by tabIndex once, up front
         for (const tab of Object.keys(navFromFile)) {
