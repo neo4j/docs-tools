@@ -422,6 +422,12 @@ jobs:
           fi
         fi
         echo "SITE_URL_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
+        # With a base path the site root is below the docs root, so the docs root is given to the extension and the
+        # UI as DOCS_URL (page-docs-url): the UI takes the tabs, the nav links and the assets from it, and the
+        # extension fetches the aggregated nav (nav/tabs.json) from it, instead of from below the base path.
+        if [[ -n "${suffix}" ]]; then
+          echo "DOCS_URL=${DOCS_PUBLISH_URL}" >> "${GITHUB_ENV}"
+        fi
         echo "Publish URL suffix: ${suffix:-none} (site.url: ${site_url:-not set})"
 
     # A missing script name is a genuine config error - not something to tolerate the way

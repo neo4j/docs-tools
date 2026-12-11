@@ -617,10 +617,12 @@ module.exports.register = function ({ config }) {
           navFromFile = JSON.parse(fs.readFileSync(navFilePath, 'utf8'))
         }
 
-        // The urls in tabs.json are relative to the docs root. The page template puts the site path (which ends
-        // with the base path of a docset that publishes below /docs, such as /genai) in front of them, so for
-        // the pages of this build they are made relative to the site path. A copy: tabs.json is already written.
-        navFromFile = relativizeInternalUrls(navFromFile, publishSuffix())
+        // The urls in tabs.json are relative to the docs root. A UI that does not know the docs root puts the site path
+        // (which ends with the base path of a docset that publishes below /docs, such as /genai) in front of them,
+        // so for the pages of this build they are made relative to the site path. A copy: tabs.json is already
+        // written. With DOCS_URL set (the docs root, which the page gets as page-docs-url) the UI works out the
+        // base path itself and wants the urls as they are in tabs.json.
+        if (!process.env.DOCS_URL) navFromFile = relativizeInternalUrls(navFromFile, publishSuffix())
 
         // Sort components in each tab by tabIndex once, up front
         for (const tab of Object.keys(navFromFile)) {
