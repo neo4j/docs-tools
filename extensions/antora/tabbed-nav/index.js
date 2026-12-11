@@ -3,7 +3,7 @@ const File = require('vinyl')
 const fs = require('fs')
 const { title } = require('process')
 const { DOCSETS_FILE, entriesFromTabs, finalizeDocsets, findFirstUrl, pdfStoragePath } = require('./docsets')
-const { prefixInternalUrls, publishSuffix } = require('./publish-base')
+const { pdfNamePrefix, prefixInternalUrls, publishSuffix } = require('./publish-base')
 
 // Filename used for per-component nav shards. The same name is referenced by
 // the S3 aggregator (./aggregate.js) when discovering shards.
@@ -583,7 +583,7 @@ module.exports.register = function ({ config }) {
           // aggregator checks the published bucket instead).
           const outputDir = playbook.output.dir || '.'
           const docsets = finalizeDocsets(entriesFromTabs(merged), (component, version) =>
-            fs.existsSync(resolve(outputDir, pdfStoragePath(component, version))))
+            fs.existsSync(resolve(outputDir, pdfStoragePath(component, version, pdfNamePrefix(publishSuffix())))))
           siteCatalog.addFile(generateTabNavFile(docsets, docsetsFile))
           logger[logLevel]({ file: docsetsFile, docsets: docsets.length }, 'Docsets file written')
         }

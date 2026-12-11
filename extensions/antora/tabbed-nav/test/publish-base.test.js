@@ -2,7 +2,7 @@
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { prefixInternalUrls, publishSuffix } = require('../publish-base')
+const { pdfNamePrefix, prefixInternalUrls, publishSuffix } = require('../publish-base')
 
 test('publishSuffix is blank when SITE_URL_SUFFIX is not set or blank', () => {
   assert.equal(publishSuffix({}), '')
@@ -69,4 +69,11 @@ test('prefixInternalUrls does not change its input', () => {
 test('prefixInternalUrls with no suffix returns the input as it is', () => {
   const input = shard()
   assert.equal(prefixInternalUrls(input, ''), input)
+})
+
+test('pdfNamePrefix is the suffix without its leading slash, slashes as -, and a - after it', () => {
+  assert.equal(pdfNamePrefix('/genai'), 'genai-')
+  assert.equal(pdfNamePrefix('/a/b'), 'a-b-')
+  assert.equal(pdfNamePrefix(''), '')
+  assert.equal(pdfNamePrefix(undefined), '')
 })

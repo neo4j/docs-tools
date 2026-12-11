@@ -40,4 +40,12 @@ function prefixInternalUrls (node, suffix) {
   return copy
 }
 
-module.exports = { publishSuffix, prefixInternalUrls }
+// The part of the name of a PDF that comes from the publish base path: the suffix without its leading / and with
+// the other / as -, and a - after it. neo4j-<prefix><component>-<version>.pdf, so /genai gives genai- and the PDF of
+// the plugin docset is neo4j-genai-plugin-25.pdf. Blank for no suffix.
+function pdfNamePrefix (suffix) {
+  const name = (suffix || '').replace(/^\//, '').replace(/\//g, '-')
+  return name ? `${name}-` : ''
+}
+
+module.exports = { publishSuffix, prefixInternalUrls, pdfNamePrefix }
