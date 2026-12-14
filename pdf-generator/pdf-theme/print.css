@@ -792,38 +792,34 @@ div.labels {
   align-items: flex-start;
   flex-direction: row-reverse;
 }
-/* On the real site, `.header-label-container > div.labels` sits inline to the right of
-   its title by default, and client-side JS adds `.wrapped` (below, full-width) only when
-   the title doesn't have room to share its line with the labels. That JS never runs here
-   - there's no live layout to measure against in a static PDF render - so this static
-   theme always applies the "wrapped" styling outright instead of the pre-JS default,
-   rather than ever trying to fit a label beside a title on the page's fixed, narrow
-   content width. */
-.header-label-container {
+/* Labels of a heading (`.header-label-container` is the heading itself, with the `div.labels` of
+   roles-labels appended to its title text) sit on the line of the title, after a space that
+   roles-labels-postprocessor.js adds, and wrap onto the next line, flush left, when the title
+   leaves no room. Real site.css lays the heading out as a flex row and pushes the labels to its
+   right edge (`margin-left: auto`), which on a page this narrow detaches them from the title, and
+   gives each label a top margin. Both are undone here. */
+#pdf-export .header-label-container {
   display: block;
-  /* .header-label-container is always the heading element itself (see
-     process-labels.js's own labelsLocation logic) with its labels div appended as a
-     child, not a sibling - so without this, a heading whose title text just barely
-     fits at the bottom of a page can have its labels div alone pushed onto the next
-     page, split from the title it belongs to. break-inside keeps the whole heading
-     (title text + labels) together as one unit, moving it to the next page entirely
-     when it doesn't fit, the same way a heading on its own already does via
-     h1..h6's break-after: avoid. */
+  /* The labels div is a child of the heading element, not a sibling - so without this, a heading
+     whose title text just barely fits at the bottom of a page can have its labels alone pushed onto
+     the next page, split from the title they belong to. break-inside keeps the title and its labels
+     together as one unit, moving them to the next page entirely when they do not fit, the same way
+     a heading on its own already does via h1..h6's break-after: avoid. */
   break-inside: avoid;
+}
+#pdf-export .header-label-container > div.labels {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  line-height: inherit;
+}
+#pdf-export .header-label-container > div.labels > .label {
+  margin: 0 0.3rem 0 0;
+  vertical-align: middle;
+  line-height: 2;
 }
 .admonitionblock div.labels { padding: 0.5rem 0 1rem; }
 .exampleblock div.labels { padding: 0.5rem; }
-.header-label-container > div.labels {
-  margin-left: 0;
-  margin-top: 0.5rem;
-  justify-content: flex-start;
-}
-h1 > .header-label {
-  margin-top: 1.2rem;
-}
-.header-label-container > .header-label:first-of-type {
-  margin-left: auto;
-}
 .listing-block .content-labels,
 .example-block .content-labels,
 .content-labels {

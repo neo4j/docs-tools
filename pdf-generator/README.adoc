@@ -143,6 +143,11 @@ during) for the fix and the full explanation.
   and the assembler leaves the role as an attribute entry before the page
   title that never reaches the converted HTML - so it is copied onto the
   title as a role first, for the postprocessor above to turn into a label);
+  `roles-labels-postprocessor.js` also turns the bare roles that the real site's
+  CSS styles as a label (`[role=enterprise-edition]`, `not-on-aura`, `beta`, ...)
+  into real labels on the heading that has the role: that CSS labels the direct
+  child headings of the element with the role, and in the PDF those are the
+  wrong headings, since the assembler flattens sections to `discrete` headings;
   `tabbed-example-postprocessor.js` labels each alternative of a
   `[.tabbed-example]`/`[.include-with-X]` group with its own real-site tab
   text (ported directly from the real site's own client-side JS, which

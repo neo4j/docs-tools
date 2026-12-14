@@ -24,6 +24,39 @@ const { parse: parseHTML } = require('node-html-parser')
 // for postprocessor extension" even though it's structurally identical.
 const { Postprocessor } = require('asciidoctor')
 const { processLabels } = require('@neo4j-antora/roles-labels/lib/process-labels')
+const rolesData = require('@neo4j-antora/roles-labels/data/roles.json')
+
+// Bare roles that the real site's CSS (not roles-labels) turns into a label, as the ::after of
+// the heading that is the direct child of the element with the role (`div.enterprise-edition >
+// h3::after`, ...). Written as `[role=enterprise-edition]` on a section, they are the older way
+// of getting a label, still in use in many docsets.
+//
+// That CSS cannot be reused here. The assembler turns every section below the page title into a
+// flat `discrete` heading, with the role on the heading itself and no section element around it,
+// so the CSS never reaches the heading that has the role. Instead it labels the direct child
+// headings of the section element of the page, which are the wrong ones: the label shows up next
+// to the parent heading of the section that has the role, and next to every other heading at
+// that level. These roles are converted to `label--<name>` on headings and sections, so that
+// processLabels makes a real label of them, on the heading that has the role.
+const BARE_LABEL_ROLES = ['alpha', 'beta', 'aura-db-dedicated', 'aura-db-enterprise', 'enterprise-edition', 'fabric', 'not-on-aura']
+  .filter((name) => rolesData.labels[name])
+const BARE_LABEL_SELECTOR = BARE_LABEL_ROLES.map((name) => `.${name}`).join(', ')
+
+function convertBareLabelRoles (root) {
+  for (const el of root.querySelectorAll(BARE_LABEL_SELECTOR)) {
+    const isHeading = /^H[1-6]$/.test(el.tagName)
+    const isSection = el.tagName === 'DIV' && /\bsect[1-6]\b/.test(el.getAttribute('class'))
+    if (!isHeading && !isSection) continue
+    // classList, not setAttribute: the parser caches the class list, so a changed class attribute is
+    // not seen by processLabels. classList.value has each role once, although the assembler can
+    // repeat one (`sect2 enterprise-edition enterprise-edition`), which would make two labels.
+    for (const name of el.classList.value) {
+      if (!BARE_LABEL_ROLES.includes(name)) continue
+      el.classList.remove(name)
+      el.classList.add(`label--${name}`)
+    }
+  }
+}
 
 // Minimal shim matching the { info(meta, msg, ...args), warn(...), debug(...) }
 // shape processLabels expects from Antora's pino-based logger - this pipeline
@@ -41,8 +74,9 @@ const logger = makeLogger()
 
 class RolesLabelsPostprocessor extends Postprocessor {
   process (document, output) {
-    if (!output.includes('label--')) return output
+    if (!output.includes('label--') && !BARE_LABEL_ROLES.some((name) => output.includes(name))) return output
     const root = parseHTML(output)
+    convertBareLabelRoles(root)
     processLabels(root, {
       src: { path: 'pdf-export' },
       attributes: document.getAttributes(),
@@ -61,6 +95,15 @@ class RolesLabelsPostprocessor extends Postprocessor {
       // the HTML this page was built from.
       skipDiscrete: false,
     })
+    // processLabels appends the labels directly after the title text, with no space between them,
+    // and the real site puts the gap in CSS (a margin) that would stay at the start of the line
+    // when the labels wrap. A space collapses at a line break instead, and print.css sizes the gap
+    // between the labels.
+    for (const labels of root.querySelectorAll('div.labels')) {
+      // processLabels appends the parsed fragment of the div, so the heading is the grandparent
+      const wrapper = labels.parentNode
+      if (wrapper?.parentNode?.classList?.contains('header-label-container')) wrapper.insertAdjacentHTML('beforebegin', ' ')
+    }
     return root.toString()
   }
 }

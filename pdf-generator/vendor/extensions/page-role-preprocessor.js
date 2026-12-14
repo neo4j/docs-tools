@@ -20,7 +20,7 @@
 // and the role is cleared again with `:!page-role:` after the page. An attribute entry never
 // reaches the converted HTML, so nothing downstream can see it. This preprocessor reads the
 // merged lines, finds the anchor line that follows `:page-url:` while a `:page-role:` is
-// set, and adds the label roles to it (`[#mvcc]` becomes `[#mvcc.label--not-on-mvcc]`). The
+// set, and adds the label roles to it (`[#mvcc]` becomes `[#mvcc,role="label--not-on-mvcc"]`). The
 // roles-labels postprocessor then turns that role on the title into the label, exactly as it
 // does for a role written on a heading by hand.
 //
@@ -40,7 +40,8 @@ const rolesData = require('@neo4j-antora/roles-labels/data/roles.json')
 const PAGE_ROLE = /^:page-role:\s*(.*?)\s*$/
 const PAGE_ROLE_UNSET = /^:(?:!page-role|page-role!):\s*$/
 const PAGE_URL = /^:page-url:/
-const ANCHOR = /^\[#([^\].,\s]+)\]$/
+// `[#id]`, or `[#id.role.role]` when the assembler already added roles of the page itself
+const ANCHOR = /^\[#([^\].,\s]+)((?:\.[^\].,\s]+)*)\]$/
 
 // The role processLabels will turn into a label, or undefined if this value is not a label.
 function labelRole (value) {
@@ -60,7 +61,12 @@ function addPageRoles (lines) {
       roles = []
     } else if (roles.length && PAGE_URL.test(line)) {
       const anchor = ANCHOR.exec(lines[i + 1] || '')
-      if (anchor) lines[i + 1] = `[#${anchor[1]}${roles.map((role) => `.${role}`).join('')}]`
+      if (anchor) {
+        // As a `role` attribute, not as `.role` shorthand: a label with a version (`new-5.20`) has a
+        // dot, which the shorthand reads as the start of the next role.
+        const existing = anchor[2].split('.').filter(Boolean)
+        lines[i + 1] = `[#${anchor[1]},role="${existing.concat(roles).join(' ')}"]`
+      }
     }
   }
   return lines

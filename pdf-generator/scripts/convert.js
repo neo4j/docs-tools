@@ -74,6 +74,11 @@ function mathjaxAvailable () {
 
 const PAGE_BOUNDARY_RX = /(?=^:page-docname: .*$)/m
 const GLOSSARY_MARKER_RX = /^\[discrete\.glossary#.*\]$/m
+// The first attribute entry after a glossary: the `:!name:` lines that reset the attributes of
+// its own page, followed by the header attributes of the next page (`:page-role:`,
+// `:description:`, ...). Those sit before the `:page-docname:` of that page, so they end up in
+// the same chunk as the glossary, and must stay where they are.
+const ATTRIBUTE_ENTRY_RX = /^:!?[\w-]+!?:(?: |$)/m
 
 // Some docsets (e.g. docs-http-api) repeat a glossary include on several
 // source pages, meant to be excluded from PDF via ifndef::backend-pdf[],
@@ -88,12 +93,18 @@ function dedupeGlossary (adoc) {
   const strippedPages = pages.map((page) => {
     const match = GLOSSARY_MARKER_RX.exec(page)
     if (!match) return page
+    // The glossary ends at the first attribute entry after it. Everything from there on belongs
+    // to the pages around it, not to the glossary: moving it would drop the `:page-role:` (and
+    // the other header attributes) of the next page.
+    const rest = page.slice(match.index)
+    const glossaryEnd = rest.search(ATTRIBUTE_ENTRY_RX)
+    const glossary = glossaryEnd === -1 ? rest : rest.slice(0, glossaryEnd)
+    const following = glossaryEnd === -1 ? '' : rest.slice(glossaryEnd)
     if (!glossaryChunk) {
       // Drop the "discrete" style so the glossary becomes a normal chapter
       // section: included in the TOC and picked up by the print theme's
       // `.sect1 { break-before: page }` rule like every other chapter.
-      glossaryChunk = page
-        .slice(match.index)
+      glossaryChunk = glossary
         .trimEnd()
         .replace(/^\[discrete\.glossary/, '[glossary')
     }
@@ -102,7 +113,7 @@ function dedupeGlossary (adoc) {
     // single-paragraph admonition like [NOTE] only ends at a blank line, so
     // trimming it away merges the next page's raw attribute lines straight
     // into that paragraph's text instead of stopping it.
-    return page.slice(0, match.index).trimEnd() + '\n\n'
+    return page.slice(0, match.index).trimEnd() + '\n\n' + following
   })
   let result = preamble + strippedPages.join('')
   if (glossaryChunk) result = result.trimEnd() + '\n\n' + glossaryChunk + '\n'
