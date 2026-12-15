@@ -9,7 +9,7 @@
 // Usage (also installable as the `tabbed-nav-aggregate` bin from this package):
 //   AWS_PROFILE=docs-dev \
 //   AWS_BUCKET=development-neo4j-docs-origin \
-//   DOCS_PREFIX=docs/sandbox/restructure/docs/ \
+//   DOCS_PREFIX=docs/ \
 //   node extensions/antora/tabbed-nav/aggregate.js
 //
 // The output key for tabs.json is derived as DOCS_PREFIX + 'nav/tabs.json'.

@@ -260,15 +260,13 @@ const stdinMarkerIdx = args.lastIndexOf('-')
 //
 // A root-relative href (from neo4j-docs-base-uri - see
 // absolute-links-postprocessor.js's own comment) always starts with the literal
-// "/docs" - true site-root-relative on production, where DOCS_PUBLISH_URL's own
-// path is just "/docs", but not on a sandbox/dev deployment, whose
-// DOCS_PUBLISH_URL has a longer path that merely *ends* in that same "/docs"
-// segment (e.g. ".../sandbox/restructure/docs"). Stripping that one trailing
-// segment before prepending gives the prefix that's correct in both cases - the
-// href's own "/docs" fills back in whichever one was removed:
-//   prod:    https://neo4j.com/docs                           -> https://neo4j.com
-//   sandbox: https://development.neo4j.dev/docs/sandbox/restructure/docs
-//            -> https://development.neo4j.dev/docs/sandbox/restructure
+// "/docs". Both prod and dev (staging) serve the docs at "/docs", so
+// DOCS_PUBLISH_URL's own path is just "/docs" in both. Stripping that one trailing
+// segment before prepending also stays correct for a deployment under a longer path
+// that merely *ends* in "/docs" - the href's own "/docs" fills back in whichever
+// one was removed:
+//   prod:    https://neo4j.com/docs                -> https://neo4j.com
+//   dev:     https://development.neo4j.dev/docs    -> https://development.neo4j.dev
 function linkPrefix () {
   if (!process.env.DOCS_PUBLISH_URL) return null
   try {
