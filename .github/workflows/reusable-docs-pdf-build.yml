@@ -112,7 +112,7 @@ jobs:
       # absolute-links-postprocessor.js's rewritten links - see its own comment) reflects
       # whichever environment this PDF is actually being published to, rather than
       # always falling back to the docset's own publish.yml default (its real prod URL).
-      DOCS_PUBLISH_URL: "${{ inputs.publish-env == 'dev' && 'https://development.neo4j.dev/docs/sandbox/restructure/docs' || 'https://neo4j.com/docs' }}"
+      DOCS_PUBLISH_URL: "${{ inputs.publish-env == 'dev' && 'https://development.neo4j.dev/docs' || 'https://neo4j.com/docs' }}"
 
     steps:
     - name: Patch eMudhra CA compromise
