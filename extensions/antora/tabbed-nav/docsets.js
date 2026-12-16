@@ -15,6 +15,24 @@
 // Default output path, and the default for the tabbed-nav `docsetsFile` option.
 const DOCSETS_FILE = 'nav/docsets.json'
 
+// The default groups of the dialog, in the order of the Docs menu of neo4j.com/docs, and the docsets that
+// are left out of it (docset-groups.json). A docset in none of the groups has an empty group, which the UI
+// shows under "Other", so a new docset is always listed without anyone adding it anywhere.
+const DEFAULT_GROUPS = require('./docset-groups.json')
+
+// The group of a docset: the one it sets itself (page-docset-display-group in its antora.yml), else the
+// default group it is listed in, else ''. A group that is set is matched to a default group without regard
+// to case, and then takes that group's spelling and place. groupOrder is the place of the group in the
+// default groups; a group of its own goes after them, A-Z.
+function groupOf (name, own, config) {
+  const groups = config.groups || []
+  const wanted = String(own || '').trim()
+  let index = wanted ? groups.findIndex((g) => g.name.toLowerCase() === wanted.toLowerCase()) : -1
+  if (index === -1 && !wanted) index = groups.findIndex((g) => (g.docsets || []).includes(name))
+  if (index !== -1) return { group: groups[index].name, groupOrder: index }
+  return wanted ? { group: wanted, groupOrder: groups.length } : { group: '' }
+}
+
 // The first item with a url, recursing into children when an item has none of its own.
 // External links are skipped: this is the docset's own first page.
 function findFirstUrl (items) {
@@ -99,13 +117,14 @@ function entriesFromTabs (tabs) {
   return Array.from(entries.values())
 }
 
-// Merges entries by component name, versions by version, and adds the pdf links.
+// Merges entries by component name, versions by version, adds the pdf links, leaves out the excluded docsets
+// and gives each docset its group (config: the default groups, docset-groups.json).
 // Later entries win over earlier ones (a version's url/latest are replaced; a group or
 // title is only replaced by a non-empty one), so pass the lower-priority source first.
 // pdfExists(component, version) is called once per version; `pdf` is only set when it
 // returns true, which gives the usual url (/<component>/<version>/<file>), or the url of
 // the pdf as a string, for a docset that is published somewhere else (see findPdfUrl).
-function finalizeDocsets (entries, pdfExists = () => false) {
+function finalizeDocsets (entries, pdfExists = () => false, config = DEFAULT_GROUPS) {
   const pdfLink = (name, version) => {
     const found = pdfExists(name, version)
     return found === true ? pdfPublicUrl(name, version) : typeof found === 'string' && found ? found : null
@@ -132,13 +151,15 @@ function finalizeDocsets (entries, pdfExists = () => false) {
     }
   }
 
+  const excluded = new Set(config.excluded || [])
   return Array.from(merged.entries())
+    .filter(([name]) => !excluded.has(name))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, { title, group, versions }]) => ({
       name,
       title,
-      // From the docset's page-docset-display-group attribute; empty when it doesn't set one.
-      group,
+      // The page-docset-display-group attribute of the docset, else its default group, else empty (see groupOf).
+      ...groupOf(name, group, config),
       versions: Array.from(versions.entries())
         .map(([version, { latest, url, selectorText }]) => ({ version, latest, url, selectorText }))
         .sort(compareVersions)
@@ -169,6 +190,7 @@ function isExcludedKey (prefix, key) {
 }
 
 module.exports = {
+  DEFAULT_GROUPS,
   DOCSETS_FILE,
   entriesFromTabs,
   finalizeDocsets,
