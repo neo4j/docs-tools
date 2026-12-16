@@ -28,7 +28,7 @@ try {
 // generate stage in ./index.js.
 const SHARD_FILENAME = 'nav.json'
 
-const { DOCSETS_FILE, entriesFromTabs, finalizeDocsets, findPdfUrl } = require('./docsets')
+const { DOCSETS_FILE, entriesFromTabs, finalizeDocsets, findPdfUrl, isExcludedKey } = require('./docsets')
 
 const BUCKET = process.env.AWS_BUCKET
 const PREFIX = process.env.DOCS_PREFIX
@@ -54,6 +54,7 @@ async function listShardKeys (pdfKeys) {
       ContinuationToken,
     }))
     for (const obj of res.Contents || []) {
+      if (isExcludedKey(PREFIX, obj.Key)) continue
       if (obj.Key.endsWith('/' + SHARD_FILENAME) && obj.Key !== TABS_KEY) {
         keys.push(obj.Key)
       } else if (obj.Key.endsWith('.pdf') && obj.Key.includes('/_exports/')) {
