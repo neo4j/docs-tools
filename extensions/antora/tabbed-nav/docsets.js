@@ -155,12 +155,26 @@ function finalizeDocsets (entries, pdfExists = () => false) {
     }))
 }
 
+// Folders directly below the publish prefix that hold no docsets, so the aggregator ignores their
+// nav shards and PDFs. Without this, what is published below docs/sandbox/ would be merged into
+// tabs.json and linked from docsets.json as if it were a docset of the site.
+const EXCLUDED_FOLDERS = ['sandbox/']
+
+// Whether the bucket key is in one of the EXCLUDED_FOLDERS below the publish prefix.
+function isExcludedKey (prefix, key) {
+  const base = prefix.replace(/\/+$/, '') + '/'
+  if (!key.startsWith(base)) return false
+  const relative = key.slice(base.length)
+  return EXCLUDED_FOLDERS.some((folder) => relative.startsWith(folder))
+}
+
 module.exports = {
   DOCSETS_FILE,
   entriesFromTabs,
   finalizeDocsets,
   findFirstUrl,
   findPdfUrl,
+  isExcludedKey,
   pdfStoragePath,
   pdfPublicUrl,
 }
