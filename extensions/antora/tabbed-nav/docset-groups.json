@@ -15,7 +15,7 @@
     },
     {
       "name": "Cypher Query Language",
-      "docsets": ["cypher-manual", "cypher-cheat-sheet", "apoc"]
+      "docsets": ["cypher-manual", "cypher-builder", "apoc"]
     },
     {
       "name": "Generative AI",
