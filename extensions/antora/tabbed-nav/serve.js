@@ -17,7 +17,9 @@
 //   --build-dir       ./build/site
 //   --port            8000          (or PORT env var)
 //   --docs-url        https://neo4j.com/docs (or DOCS_URL env var)
-//   --docs-prefix     /docs
+//   --docs-prefix     /docs         (pass / to serve the build from the site root, for a
+//                     docset whose own component name supplies the /docs, such as docs-home,
+//                     built with --url http://localhost:8000)
 //   --no-local-tabs   off — pass to suppress the UI bundle's local-tabs
 //                     decoration (the dots on tabs that contain locally-built
 //                     content + the href rewrite to the first local page).
@@ -39,13 +41,16 @@ const args = parseArgs(process.argv.slice(2))
 const buildDir = args['build-dir'] || './build/site'
 const port = parseInt(args.port || process.env.PORT || '8000', 10)
 const docsUrl = args['docs-url'] || process.env.DOCS_URL || 'https://neo4j.com/docs'
-const docsPrefix = (args['docs-prefix'] || '/docs').replace(/\/+$/, '') || '/docs'
+// An explicit '/' means the site root: an empty prefix, not the /docs default.
+const docsPrefixArg = typeof args['docs-prefix'] === 'string' ? args['docs-prefix'] : '/docs'
+const docsPrefix = docsPrefixArg.replace(/\/+$/, '')
 const noLocalTabs = !!args['no-local-tabs']
 const localNavOnly = !!args['local-nav-only']
 
 const app = express()
-app.use(docsPrefix, docsApp({ buildDir, docsUrl, noLocalTabs, localNavOnly }))
-app.get('/', (_req, res) => res.redirect(docsPrefix + '/'))
+app.use(docsPrefix || '/', docsApp({ buildDir, docsUrl, noLocalTabs, localNavOnly }))
+// At the site root there is nothing to redirect to: the build's own index is served.
+if (docsPrefix) app.get('/', (_req, res) => res.redirect(docsPrefix + '/'))
 
 app.listen(port, () => {
   console.log(`📘 http://localhost:${port}${docsPrefix}/`)
