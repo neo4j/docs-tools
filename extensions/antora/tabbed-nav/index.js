@@ -150,7 +150,7 @@ module.exports.register = function ({ config }) {
             // content-nav.adoc - section or flat standalone page - becomes its own
             // promoted top-level block, instead of hand-tagging page-tabs-promote on
             // every section's landing page individually.
-            const promoteAll = componentWideAttr('page-tabs-promote-all', asciidoc, playbook.asciidoc) !== undefined
+            const promoteAll = isFlagAttrOn(componentWideAttr('page-tabs-promote-all', asciidoc, playbook.asciidoc))
 
             // A full-line comment inside a content-nav.adoc (e.g. "// * xref:..[]")
             // makes AsciiDoc split what the writer sees as one continuous list into
@@ -948,6 +948,16 @@ function pageNavPromoteAttr (page) {
 function isPageNavPromoteExplicitlyDisabled (page) {
   return pageNavPromoteAttr(page) === 'false'
 }
+
+// A flag attribute is on when it is set to anything but false: an empty value or `true` (what a
+// writer puts in antora.yml) both turn it on, and `false` - the boolean, or the string "false" a
+// playbook or a page gives - turns it off. Without this, `page-tabs-promote-all: false` still
+// promoted everything, since only "is it set" was checked.
+function isFlagAttrOn (value) {
+  return value !== undefined && value !== false && String(value).trim().toLowerCase() !== 'false'
+}
+
+module.exports.isFlagAttrOn = isFlagAttrOn
 
 // Component-wide attribute defaults can be set in antora.yml (scoped to that one
 // component+version, e.g. so a driver manual's docs stay valid checked out and built
