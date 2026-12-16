@@ -18,6 +18,7 @@
     "middleware.js",
     "aggregate.js",
     "docsets.js",
+    "docset-groups.json",
     "publish-base.js",
     "serve.js"
   ],

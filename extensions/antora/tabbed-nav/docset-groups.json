@@ -1,0 +1,37 @@
+{
+  "excluded": ["docs"],
+  "groups": [
+    {
+      "name": "Neo4j DBMS",
+      "docsets": ["getting-started", "operations-manual", "upgrade-migration-guide", "data-ingestion-guide", "status-codes", "java-reference", "kerberos-add-on", "aura"]
+    },
+    {
+      "name": "Neo4j Tools",
+      "docsets": ["bloom-user-guide", "browser", "data-importer", "desktop", "enterprise-studio", "ops-manager", "neodash-commercial"]
+    },
+    {
+      "name": "Neo4j Graph Data Science",
+      "docsets": ["graph-data-science", "graph-data-science-client", "snowflake-graph-analytics", "gds-bigquery", "graph-intelligence-microsoft-fabric"]
+    },
+    {
+      "name": "Cypher Query Language",
+      "docsets": ["cypher-manual", "cypher-cheat-sheet", "apoc"]
+    },
+    {
+      "name": "Generative AI",
+      "docsets": ["neo4j-graphrag-python", "tutorials", "plugin"]
+    },
+    {
+      "name": "Create applications",
+      "docsets": ["python-manual", "go-manual", "java-manual", "jdbc-manual", "javascript-manual", "dotnet-manual", "mcp", "graphql", "nvl", "ogm-manual", "http-api", "query-api", "bolt"]
+    },
+    {
+      "name": "Connect data sources",
+      "docsets": ["spark", "kafka", "kafka-streams", "cdc", "virtual-graph", "dataflow-bigquery", "dataflow-google-cloud", "neo4j-aws-glue"]
+    },
+    {
+      "name": "Reference",
+      "docsets": ["neo4j-glossary", "release-notes"]
+    }
+  ]
+}
