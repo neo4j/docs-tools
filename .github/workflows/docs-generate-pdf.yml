@@ -1,0 +1,50 @@
+name: "Generate PDF"
+run-name: "Generate PDF${{ inputs.docset-path && format(' of {0}', inputs.docset-path) || '' }} from ${{ inputs.build-ref || github.ref_name }} for ${{ inputs.publish-env }}"
+
+permissions:
+  contents: read
+
+# Builds a PDF. docs-tools does not publish its docs, so it is not sent to docs-publish (there is no publish-pdf
+# job, unlike the other repositories). Started by docs-trigger-builds.yml, not by hand:
+# publish-env is set by the trigger. The PDF is built from build-ref, or from the branch the
+# run is on when build-ref is blank. A version branch is built from the dev branch with its
+# own name in build-ref, so the branch it runs on is the one docs-publish checks.
+# Uses a relative path to the reusable PDF build, like docs-generate-html.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      publish-env:
+        description: "The environment to publish to"
+        type: choice
+        required: true
+        options:
+        - dev
+        - prod
+      build-ref:
+        description: "The branch to build. Leave blank to build the branch this workflow runs on."
+        type: string
+        required: false
+        default: ''
+      docset-path:
+        description: "Only for a repository with several docsets: the folder of the one docset to build. Set by the trigger."
+        type: string
+        required: false
+        default: ''
+      shared-paths:
+        description: "Only with docset-path: comma-separated folders the docset depends on. Set by the trigger."
+        type: string
+        required: false
+        default: ''
+
+jobs:
+
+  docs-build-pdf:
+    name: Generate PDF
+    uses: ./.github/workflows/reusable-docs-pdf-build.yml
+    with:
+      docs-dir: 'docs'
+      build-ref: ${{ inputs.build-ref || github.ref_name }}
+      fetch-depth: 0
+      publish-env: ${{ inputs.publish-env }}
+      docset-path: ${{ inputs.docset-path }}
+      shared-paths: ${{ inputs.shared-paths }}
