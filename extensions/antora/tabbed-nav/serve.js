@@ -17,7 +17,10 @@
 //   --build-dir       ./build/site
 //   --port            8000          (or PORT env var)
 //   --docs-url        https://neo4j.com/docs (or DOCS_URL env var)
-//   --docs-prefix     /docs
+//   --docs-prefix     /docs         (/ for a build that has a component named docs, such as
+//                     docs-home built with --url http://localhost:8000: its component name
+//                     supplies the /docs, so it is served from the site root. Detected
+//                     automatically; pass the option to override.)
 //   --no-local-tabs   off — pass to suppress the UI bundle's local-tabs
 //                     decoration (the dots on tabs that contain locally-built
 //                     content + the href rewrite to the first local page).
@@ -32,6 +35,8 @@
 // Add to a docset's package.json:
 //   "scripts": { "serve": "tabbed-nav-serve" }
 
+const fs = require('fs')
+const path = require('path')
 const express = require('express')
 const docsApp = require('./middleware')
 
@@ -39,13 +44,20 @@ const args = parseArgs(process.argv.slice(2))
 const buildDir = args['build-dir'] || './build/site'
 const port = parseInt(args.port || process.env.PORT || '8000', 10)
 const docsUrl = args['docs-url'] || process.env.DOCS_URL || 'https://neo4j.com/docs'
-const docsPrefix = (args['docs-prefix'] || '/docs').replace(/\/+$/, '') || '/docs'
+// An explicit '/' means the site root: an empty prefix, not the /docs default. Without the option, a build
+// with a component named docs (docs-home, built with --url http://localhost:8000) is served from the site root,
+// because that component's own name is the /docs of its urls; every other build is served at /docs.
+const docsPrefixArg = typeof args['docs-prefix'] === 'string'
+  ? args['docs-prefix']
+  : (fs.existsSync(path.join(buildDir, 'docs', 'nav.json')) ? '/' : '/docs')
+const docsPrefix = docsPrefixArg.replace(/\/+$/, '')
 const noLocalTabs = !!args['no-local-tabs']
 const localNavOnly = !!args['local-nav-only']
 
 const app = express()
-app.use(docsPrefix, docsApp({ buildDir, docsUrl, noLocalTabs, localNavOnly }))
-app.get('/', (_req, res) => res.redirect(docsPrefix + '/'))
+app.use(docsPrefix || '/', docsApp({ buildDir, docsUrl, noLocalTabs, localNavOnly }))
+// At the site root there is nothing to redirect to: the build's own index is served.
+if (docsPrefix) app.get('/', (_req, res) => res.redirect(docsPrefix + '/'))
 
 app.listen(port, () => {
   console.log(`📘 http://localhost:${port}${docsPrefix}/`)
