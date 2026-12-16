@@ -183,10 +183,23 @@ module.exports.register = function ({ config }) {
               if (!fileGroups.has(fileIndex)) fileGroups.set(fileIndex, [])
               fileGroups.get(fileIndex).push(...nav.items)
             }
+            // A content-nav file made of `link:` items (no xrefs) has pages nowhere to
+            // carry a page-tabs of their own, so they would all fall back to the
+            // docset-wide default. The file's own pages say better where they belong:
+            // remember, for each top-level item, the tab of the first page in its
+            // file that sets one (typically the index page the file opens with), and
+            // use it ahead of the docset-wide default for the items with no page.
+            // Worked out now, before the loop below writes tabs onto pages.
+            const navFileTabs = new Map()
             navigation[0].items = [].concat(
               ...Array.from(fileGroups.keys())
                 .sort((a, b) => a - b)
-                .map((fileIndex) => groupFlatNavSections(fileGroups.get(fileIndex)))
+                .map((fileIndex) => {
+                  const grouped = groupFlatNavSections(fileGroups.get(fileIndex))
+                  const fileTab = findDescendantPageTabs(grouped, pagesByUrl)
+                  if (fileTab) grouped.forEach((item) => navFileTabs.set(item, fileTab))
+                  return grouped
+                })
             )
             for (let i = 1; i < navigation.length; i++) navigation[i].items = []
 
@@ -212,15 +225,23 @@ module.exports.register = function ({ config }) {
                   // either its own page attribute, or (for a child with no page at
                   // all, e.g. an external GraphAcademy/API-docs link) the same
                   // component-wide fallback used for flat resolved links below.
+                  const fileTab = navFileTabs.get(item)
                   for (const ci of item.items) {
                     const p = pagesByUrl.get(ci.url)
                     const ciPageTabsRaw = componentWideAttr('page-tabs', asciidoc, playbook.asciidoc)
-                    const ciPageTabs = (p && p.asciidoc && p.asciidoc.attributes['page-tabs']) ||
+                    const ownTab = p && p.asciidoc && p.asciidoc.attributes['page-tabs']
+                    // A child with no page at all (an external link) takes the tab of the
+                    // rest of its content-nav file, ahead of the docset-wide default.
+                    const useFileTab = !p && fileTab
+                    const ciPageTabs = ownTab ||
+                      (useFileTab && fileTab.pageTabs) ||
                       (ciPageTabsRaw && ciPageTabsRaw.replace(/@$/, ''))
                     if (ciPageTabs) {
                       item.pageTabs = ciPageTabs
-                      item.tabIndex = (p && p.asciidoc && p.asciidoc.attributes['page-tabs-index'])
-                        ? parseInt(p.asciidoc.attributes['page-tabs-index'])
+                      const ciTabIndex = (ownTab && p.asciidoc.attributes['page-tabs-index']) ||
+                        (useFileTab && fileTab.pageTabsIndex)
+                      item.tabIndex = ciTabIndex
+                        ? parseInt(ciTabIndex)
                         : componentWideAttr('page-tabs-index', asciidoc, playbook.asciidoc) || 99999
                       item.component = component
                       item.componentTitle = latest.title
@@ -296,9 +317,16 @@ module.exports.register = function ({ config }) {
                   // resolves a page's own attributes, which is why the per-page value
                   // never needs this).
                   const pageTabsRaw = componentWideAttr('page-tabs', asciidoc, playbook.asciidoc)
-                  let pageTabs = (page && page.asciidoc && page.asciidoc.attributes['page-tabs']) ||
+                  const fileTab = navFileTabs.get(item)
+                  const ownPageTabs = page && page.asciidoc && page.asciidoc.attributes['page-tabs']
+                  // No page of its own (an external link): the tab of the rest of the
+                  // content-nav file comes ahead of the docset-wide default.
+                  const useFileTab = !page && fileTab
+                  let pageTabs = ownPageTabs ||
+                    (useFileTab && fileTab.pageTabs) ||
                     (pageTabsRaw && pageTabsRaw.replace(/@$/, ''))
                   let pageTabsIndex = (page && page.asciidoc && page.asciidoc.attributes['page-tabs-index']) ||
+                    (useFileTab && fileTab.pageTabsIndex) ||
                     componentWideAttr('page-tabs-index', asciidoc, playbook.asciidoc)
 
                   // A section written as a linked landing page (`* xref:installation/index.adoc[]`
