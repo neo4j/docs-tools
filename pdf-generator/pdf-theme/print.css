@@ -223,14 +223,14 @@ body.book {
 }
 #toc a {
   display: block;
-  color: var(--brand-text);
+  color: var(--brand-text) !important;
   text-decoration: none;
   font-size: 10.5pt;
 }
 #toc ul.sectlevel1 > li > a {
   font-weight: 600;
   font-style: normal;
-  color: var(--brand-primary-strong);
+  color: var(--brand-primary-strong) !important;
 }
 #toc a::after {
   content: leader('.') target-counter(attr(href), page);
@@ -293,7 +293,11 @@ body.book {
 #pdf-export h5 { font-size: 12pt; }
 #pdf-export h6 { font-size: 11pt; font-style: italic; }
 
-#pdf-export a { color: var(--brand-primary); text-decoration: none; }
+/* !important is required: real site.css has `@media print { a { color: inherit !important } }`,
+   which applies here (the PDF renders in print mode) and turns every link into body text
+   colour; only another !important declaration, here with higher specificity, beats it. The
+   #toc link colours above need it for the same reason. */
+#pdf-export a { color: var(--brand-primary) !important; text-decoration: none; }
 
 /* code */
 #pdf-export pre, #pdf-export code, #pdf-export kbd, #pdf-export tt {
