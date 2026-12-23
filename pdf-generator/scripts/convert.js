@@ -234,10 +234,12 @@ function readStdin () {
 // whoever runs the build to remember to export these. Rendering, printing and
 // protocol calls (PUPPETEER_PROTOCOL_TIMEOUT, added by setup-vendor.js) all run
 // for as long as the whole layout takes, about 40 minutes for the Cypher Manual,
-// so they get 2 hours. Values already set in the environment win.
+// so they get 2 hours. Navigation only waits for the first time the network goes
+// idle, which can be well into the layout, so it gets 15 minutes. Values already
+// set in the environment win.
 const TWO_HOURS = String(2 * 60 * 60 * 1000)
 const PUPPETEER_TIMEOUT_ENV = {
-  PUPPETEER_NAVIGATION_TIMEOUT: '180000',
+  PUPPETEER_NAVIGATION_TIMEOUT: '900000',
   PUPPETEER_RENDERING_TIMEOUT: TWO_HOURS,
   PUPPETEER_PRINT_TIMEOUT: TWO_HOURS,
   PUPPETEER_PROTOCOL_TIMEOUT: TWO_HOURS,
